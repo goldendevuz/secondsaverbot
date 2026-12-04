@@ -634,6 +634,7 @@ async def fetch_youtube_info(url: str) -> dict:
             "title": info.get("title") or "Video",
             "channel": info.get("channel") or info.get("uploader") or "",
             "channel_url": info.get("channel_url") or info.get("uploader_url"),
+            "channel_id": info.get("channel_id"),
             "duration": int(info.get("duration") or 0),
             "views": info.get("view_count"),
             "thumbnail": info.get("thumbnail"),

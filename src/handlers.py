@@ -92,6 +92,8 @@ def build_youtube_card(info: dict, vid: str):
         InlineKeyboardButton(text="🖼 Muqova", callback_data=f"dl:cover:{vid}"),
     )
     kb.row(InlineKeyboardButton(text="✂️ Kesib olish", callback_data=f"dl:trim:{vid}"))
+    if info.get("channel_id"):
+        kb.row(InlineKeyboardButton(text="🔔 Kanalga obuna", callback_data=f"sub:{info['channel_id']}"))
     if info.get("channel_url"):
         kb.row(InlineKeyboardButton(text="📺 Kanalga o'tish", url=info["channel_url"]))
     return "\n".join(lines), kb.as_markup()
@@ -444,6 +446,7 @@ async def start(message: types.Message):
     await message.answer(
         f"Assalomu alaykum, @{message.from_user.username or message.from_user.first_name}!\n\n"
         "Yuklab olmoqchi bo'lgan video havolasini yuboring (YouTube, Instagram, Twitter, Facebook).\n\n"
+        "🔔 Yangi videolarni o'tkazib yubormang: kanal yoki RSS havolasi bilan /sub\n\n"
         "⚡ Tezkor va qulay yuklab olish xizmati!",
         # web_app buttons are only valid in private chats
         reply_markup=miniapp_keyboard() if message.chat.type == "private" else None,

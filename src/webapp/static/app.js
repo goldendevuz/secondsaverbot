@@ -7,6 +7,7 @@ const PLATFORMS = { youtube: "YouTube", instagram: "Instagram", x: "X", facebook
 const ERRORS = {
   unsupported: "unsupported", tiktok_off: "tiktokOff", chat_only: "chatOnly", fetch_failed: "fetchFail",
   busy: "busy", too_big: "tooBig", blocked: "blocked", expired: "expired", unauthorized: "expired",
+  unreachable: "unreachable", not_feed: "notFeed", limit: "limit",
 };
 
 const code = tg?.initDataUnsafe?.user?.language_code?.slice(0, 2);
@@ -209,8 +210,14 @@ function renderCard() {
   const button = h("button", { type: "button", class: "btn wide", id: "go", onclick: start },
     icon("down"), parts.filter(Boolean).join(" · "));
 
+  const channel = card.channel_id
+    ? h("button", {
+      type: "button", class: "link subscribe",
+      onclick: (e) => follow(`https://www.youtube.com/channel/${card.channel_id}`, e.currentTarget),
+    }, icon("bell"), t("followChannel"))
+    : null;
   $("result").replaceChildren(h("article", { class: "card" }, head, formats,
-    canTrim ? trimControls(card.duration) : null, button));
+    canTrim ? trimControls(card.duration) : null, button, channel));
 }
 
 function trimControls(duration) {
@@ -436,6 +443,62 @@ function openSheet(item) {
   sheet.showModal();
 }
 
+/* ---------- subscriptions ---------- */
+async function loadSubs() {
+  try {
+    renderSubs((await call("/api/subs")).items);
+  } catch {
+    $("subs").replaceChildren(h("li", { class: "empty" }, t("fail"),
+      h("button", { type: "button", class: "link", onclick: loadSubs }, t("retry"))));
+  }
+}
+
+function renderSubs(items) {
+  $("sub-total").textContent = items.length || "";
+  $("subs").replaceChildren(...items.map((item) => {
+    let armed = false;
+    return h("li", {},
+      h("span", { class: "entry" },
+        h("span", { class: "cover small" }, icon(item.youtube ? "video" : "rss")),
+        h("span", { class: "body" }, h("strong", {}, item.title),
+          h("span", { class: "meta" }, item.youtube ? "YouTube" : shortUrl(item.url)))),
+      h("button", {
+        type: "button", class: "icon-btn", "aria-label": t("unfollow"), title: t("unfollow"),
+        onclick: async (e) => {
+          const button = e.currentTarget;
+          if (!armed) {
+            armed = true;
+            button.replaceChildren(icon("trash"));
+            toast(t("removeSure"));
+            return;
+          }
+          try {
+            await call(`/api/subs/${item.id}`, { method: "DELETE" });
+            loadSubs();
+          } catch (error) { toast(errorText(error)); }
+        },
+      }, icon("x")));
+  }));
+}
+
+async function follow(url, button) {
+  button.disabled = true;
+  try {
+    const feed = await call("/api/subs", { method: "POST", body: { url } });
+    toast(t("followed", { name: feed.title }));
+    haptic("ok");
+    if (tg.isVersionAtLeast?.("6.9") && !tg.initDataUnsafe?.user?.allows_write_to_pm) tg.requestWriteAccess?.();
+    loadSubs();
+    return true;
+  } catch (error) {
+    toast(errorText(error));
+    haptic("error");
+    return false;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 /* ---------- boot ---------- */
 function theme() {
   document.documentElement.dataset.theme = tg?.colorScheme === "dark" ? "dark" : "light";
@@ -454,6 +517,8 @@ function boot() {
   $("url").setAttribute("aria-label", t("placeholder"));
   $("q").placeholder = t("search");
   $("q").setAttribute("aria-label", t("search"));
+  $("feed").placeholder = t("feedPlaceholder");
+  $("feed").setAttribute("aria-label", t("feedPlaceholder"));
   $("clear").setAttribute("aria-label", t("clear"));
   theme();
 
@@ -480,7 +545,13 @@ function boot() {
 
   call("/api/me").then((me) => { state.maxClip = me.max_clip; }).catch((error) => hint(errorText(error), true));
   call("/api/jobs").then((data) => { state.jobs = data.items; renderJobs(); poll(); }).catch(() => {});
+  $("follow").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = $("feed").value.trim();
+    if (url && await follow(url, e.submitter || $("follow").querySelector("button"))) $("feed").value = "";
+  });
   loadHistory();
+  loadSubs();
 }
 
 boot();

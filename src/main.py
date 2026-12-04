@@ -11,6 +11,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from dotenv import load_dotenv
 
 from handlers import router
+from subscriptions import router as subscriptions_router, watch
 from web import start_web
 
 
@@ -46,6 +47,8 @@ async def run_bot() -> None:
         )
 
     dp = Dispatcher(storage=MemoryStorage())
+    # first: channel links would otherwise match the video download handler
+    dp.include_router(subscriptions_router)
     dp.include_router(router)
 
     admins = os.getenv("ADMINS", "")
@@ -71,7 +74,11 @@ async def run_bot() -> None:
         except Exception as e:
             logging.error(f"Failed to set the Mini App menu button: {e}")
 
-    await dp.start_polling(bot)
+    watcher = asyncio.create_task(watch(bot))
+    try:
+        await dp.start_polling(bot)
+    finally:
+        watcher.cancel()
 
 
 if __name__ == "__main__":

@@ -15,6 +15,8 @@
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" hidden>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4"/></symbol>
+    <symbol id="i-rss" viewBox="0 0 24 24"><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14M6 18h.01"/></symbol>
     <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z" fill="currentColor"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
@@ -54,6 +56,20 @@
 
     <section class="library">
       <div class="library-head">
+        <h2 data-t="subs"></h2>
+        <span id="sub-total"></span>
+      </div>
+      <p class="meta" data-t="subsText"></p>
+      <form id="follow" class="paste" novalidate>
+        <svg aria-hidden="true"><use href="#i-bell"/></svg>
+        <input id="feed" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button type="submit" class="btn small" data-t="follow"></button>
+      </form>
+      <ul id="subs" class="rows"></ul>
+    </section>
+
+    <section class="library">
+      <div class="library-head">
         <h2 data-t="history"></h2>
         <span id="total"></span>
       </div>
@@ -61,7 +77,7 @@
         <svg aria-hidden="true"><use href="#i-search"/></svg>
         <input id="q" type="search" autocomplete="off">
       </label>
-      <ul id="history"></ul>
+      <ul id="history" class="rows"></ul>
     </section>
   </main>
 

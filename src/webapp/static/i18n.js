@@ -2,6 +2,10 @@
 
 const I18N = {
   uz: {
+    subs: "Obunalar", subsText: "YouTube kanali yoki istalgan RSS. Yangi video chiqsa, chatingizga preview keladi.",
+    feedPlaceholder: "Kanal yoki RSS", follow: "Obuna", followChannel: "Kanalga obuna bo'lish",
+    followed: "{name}: obuna bo'ldingiz", unfollow: "Obunani bekor qilish",
+    unreachable: "Manbaga ulanib bo'lmadi.", notFeed: "Bu sahifada RSS topilmadi.", limit: "Obunalar soni chegaraga yetdi.",
     headline: "Havolani tashlang, qolgani bizdan", sub: "YouTube, Instagram, X va Facebook. Fayl to'g'ridan-to'g'ri chatingizga keladi.",
     placeholder: "Video havolasi", paste: "Qo'yish", clear: "Tozalash",
     pasteManual: "Maydonni bosib turing va «Paste» ni tanlang.", unsupported: "Bu havola qo'llab-quvvatlanmaydi.",
@@ -24,6 +28,10 @@ const I18N = {
     months: ["yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avg", "sen", "okt", "noy", "dek"],
   },
   ru: {
+    subs: "Подписки", subsText: "Канал YouTube или любой RSS. Выйдет новое видео, пришлём превью в чат.",
+    feedPlaceholder: "Канал или RSS", follow: "Подписаться", followChannel: "Подписаться на канал",
+    followed: "{name}: подписка оформлена", unfollow: "Отписаться",
+    unreachable: "Не удалось подключиться к источнику.", notFeed: "На этой странице нет RSS.", limit: "Достигнут лимит подписок.",
     headline: "Вставьте ссылку, остальное сделаем мы", sub: "YouTube, Instagram, X и Facebook. Файл приходит прямо в ваш чат.",
     placeholder: "Ссылка на видео", paste: "Вставить", clear: "Очистить",
     pasteManual: "Удерживайте поле и выберите «Вставить».", unsupported: "Эта ссылка не поддерживается.",
@@ -46,6 +54,10 @@ const I18N = {
     months: ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"],
   },
   en: {
+    subs: "Subscriptions", subsText: "A YouTube channel or any RSS. New videos arrive in your chat with a preview.",
+    feedPlaceholder: "Channel or RSS", follow: "Follow", followChannel: "Follow this channel",
+    followed: "Following {name}", unfollow: "Unfollow",
+    unreachable: "Could not reach the source.", notFeed: "No RSS found on this page.", limit: "Subscription limit reached.",
     headline: "Drop a link, we do the rest", sub: "YouTube, Instagram, X and Facebook. The file lands in your chat.",
     placeholder: "Video link", paste: "Paste", clear: "Clear",
     pasteManual: "Long-press the field and choose Paste.", unsupported: "This link is not supported.",

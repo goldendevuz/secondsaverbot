@@ -22,6 +22,10 @@ ADMIN_ID=your_telegram_id
 $ docker compose up --build
 ```
 
+## Subscriptions
+
+`/sub <link>` follows a YouTube channel or playlist, any RSS/Atom feed, or a web page that advertises one; `/subs` lists and removes them. A new item arrives with a preview; for YouTube it is the usual card, so the quality is picked right there. Feeds are checked every `FEED_INTERVAL` seconds (default 900). Instagram, X, TikTok and Facebook publish no feeds of their own; a feed from an RSS bridge works like any other.
+
 ## Mini App
 
 Paste a link, pick a quality (or MP3, cover, a trimmed clip), watch the progress and get the file in the chat. Everything you downloaded stays in the history and can be sent again instantly. Languages: Uzbek, Russian, English.

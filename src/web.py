@@ -11,6 +11,7 @@ from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramFor
 from aiogram.utils.web_app import safe_parse_webapp_init_data
 from aiohttp import web
 
+import feeds
 from cache import get_history, remove_history
 from delivery import (HEIGHTS, MAX_CLIP_SECONDS, TIKTOK_ENABLED, TooBig, deliver, is_supported,
                       platform_of, send_saved)
@@ -149,6 +150,7 @@ async def info(request):
         "url": url, "platform": "youtube", "kind": "youtube", "id": vid,
         "title": data["title"], "channel": data["channel"], "duration": data["duration"],
         "views": data["views"], "thumb": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
+        "channel_id": data.get("channel_id"),
         "qualities": [{"height": h, "size": s} for h, s in data["sizes"].items() if str(h) in HEIGHTS],
         "audio_size": data["audio_size"],
     })
@@ -245,6 +247,32 @@ async def forget(request):
     return web.json_response({"ok": True})
 
 
+async def subs(request):
+    return web.json_response({"items": await feeds.subscriptions(request["user"].id)})
+
+
+async def follow(request):
+    url = (await _body(request)).get("url")
+    if not isinstance(url, str) or not url.strip() or len(url) > 2048:
+        return error(400, "unsupported")
+    user, lookups = request["user"].id, request.app[LOOKUPS]
+    if user in lookups:
+        return error(429, "busy")
+    lookups.add(user)
+    try:
+        return web.json_response(await feeds.subscribe(user, url.strip()))
+    except feeds.FeedError as e:
+        return error(400, e.code)
+    finally:
+        lookups.discard(user)
+
+
+async def unfollow(request):
+    if not await feeds.unsubscribe(request["user"].id, request.match_info["id"]):
+        return error(404, "not_found")
+    return web.json_response({"ok": True})
+
+
 def make_app(bot: Bot) -> web.Application:
     app = web.Application(middlewares=[headers, auth], client_max_size=16 * 1024)
     app[BOT] = bot
@@ -264,6 +292,9 @@ def make_app(bot: Bot) -> web.Application:
     app.router.add_get("/api/history", history)
     app.router.add_post("/api/history/{id}/send", resend)
     app.router.add_delete("/api/history/{id}", forget)
+    app.router.add_get("/api/subs", subs)
+    app.router.add_post("/api/subs", follow)
+    app.router.add_delete("/api/subs/{id}", unfollow)
     return app
 
 
