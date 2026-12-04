@@ -61,7 +61,8 @@ async def cache_media(
     filesize: Optional[int] = None,
     vcodec: Optional[str] = None,
     acodec: Optional[str] = None,
-    ext: Optional[str] = None
+    ext: Optional[str] = None,
+    thumb: Optional[str] = None,
 ):
     """Caches telegram file_id + all metadata for 7 days."""
     r = get_redis()
@@ -82,6 +83,7 @@ async def cache_media(
             "vcodec": vcodec,
             "acodec": acodec,
             "ext": ext or ("mp4" if media_type == "video" else "m4a"),
+            "thumb": thumb,
         })
         await r.setex(f"media:{key}", 7 * 24 * 3600, val)
     except Exception as e:
@@ -127,3 +129,45 @@ async def get_url(token: str) -> Optional[str]:
         except Exception as e:
             logging.warning(f"Redis get error: {e}")
     return None
+
+
+# ---- Per-user download history (no TTL: Telegram file_ids stay valid)
+HISTORY_LIMIT = 100
+_history: dict[int, dict[str, str]] = {}
+
+
+async def get_history(user_id: int) -> list[dict]:
+    """Newest first."""
+    r = get_redis()
+    raw = _history.get(user_id, {})
+    if r:
+        try:
+            raw = await r.hgetall(f"history:{user_id}")
+        except Exception as e:
+            logging.warning(f"Redis get error: {e}")
+    return sorted((json.loads(v) for v in raw.values()), key=lambda i: i["at"], reverse=True)
+
+
+async def add_history(user_id: int, item: dict) -> None:
+    r = get_redis()
+    if r:
+        try:
+            await r.hset(f"history:{user_id}", item["id"], json.dumps(item))
+        except Exception as e:
+            logging.warning(f"Redis set error: {e}")
+            return
+    else:
+        _history.setdefault(user_id, {})[item["id"]] = json.dumps(item)
+    for old in (await get_history(user_id))[HISTORY_LIMIT:]:
+        await remove_history(user_id, old["id"])
+
+
+async def remove_history(user_id: int, item_id: str) -> bool:
+    r = get_redis()
+    if r:
+        try:
+            return bool(await r.hdel(f"history:{user_id}", item_id))
+        except Exception as e:
+            logging.warning(f"Redis delete error: {e}")
+            return False
+    return _history.get(user_id, {}).pop(item_id, None) is not None

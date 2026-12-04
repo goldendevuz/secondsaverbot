@@ -86,6 +86,23 @@ services:
     depends_on:
       - youtubedlbot
 
+  # HTTPS for the Mini App; enable with COMPOSE_PROFILES=tunnel
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.3
+    profiles: ["tunnel"]
+    command: >
+      tunnel --no-autoupdate run
+      --credentials-file /etc/cloudflared/creds.json
+      --url http://youtubedlbot:8080
+      ${CLOUDFLARE_TUNNEL_ID:-}
+    user: "1000:1000"
+    volumes:
+      - ${CLOUDFLARE_CREDENTIALS_FILE:-/dev/null}:/etc/cloudflared/creds.json:ro
+    restart: unless-stopped
+    mem_limit: 128m
+    depends_on:
+      - youtubedlbot
+
 volumes:
   cache:
   videos:

@@ -37,6 +37,7 @@ class VideoStatusMessages(Enum):
         "{download_url}\n\n"
         "<b><i>downloaded via @secondsaverbot</i></b>"
     )
+    VideoTooBig = "⚠️ Fayl 2 GB dan katta, Telegram orqali yuborib bo'lmaydi. Pastroq sifatni yoki qisqaroq bo'lakni tanlang."
     VideoError = "⚠️ Yuklab olishda xatolik yuz berdi. Havola noto'g'ri bo'lishi yoki video o'chirilgan bo'lishi mumkin."
     Caption = "<b><i><a href='https://t.me/secondsaverbot'>via</a> | <a href='{url}'>link</a> | <a href='https://l.rhmt.uz/BTZs72'>donate</a></i></b>"
 

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Second Saver</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@400;500;600;800&display=swap">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="/static/i18n.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" hidden>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z" fill="currentColor"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M20 4 3.5 11l6.5 2.5L12.500 20zM10 13.5 20 4"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5.500L19 4v12M9 18a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0Zm10-2a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0Z"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l4.500-4.500 4 4 3-3L20 17M15 9.200h.01"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><path d="M4 6h11v12H4zM15 10.500 20 8v8l-5-2.500"/></symbol>
+    <symbol id="i-scissors" viewBox="0 0 24 24"><path d="M8.500 8.200 20 18M8.500 15.800 20 6M9 6.500a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm0 11a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13Zm5-1.500L20 20"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-9 9M18 14v6H4V6h6"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4m-4 4 4-4 4 4M6 12v8h12v-8"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
+  </svg>
+
+  <main id="app">
+    <header class="brand">
+      <span class="mark"><svg aria-hidden="true"><use href="#i-bolt"/></svg></span>
+      <span>Second Saver</span>
+    </header>
+
+    <section class="hero">
+      <h1 data-t="headline"></h1>
+      <p data-t="sub"></p>
+      <form id="paste" class="paste" novalidate>
+        <svg aria-hidden="true"><use href="#i-link"/></svg>
+        <input id="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button id="clear" type="button" class="icon-btn" hidden><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+        <button id="paste-btn" type="button" class="btn small" data-t="paste"></button>
+      </form>
+      <p id="hint" class="hint" role="status"></p>
+    </section>
+
+    <section id="result" aria-live="polite"></section>
+    <section id="jobs" aria-live="polite"></section>
+
+    <section class="library">
+      <div class="library-head">
+        <h2 data-t="history"></h2>
+        <span id="total"></span>
+      </div>
+      <label id="search" class="search" hidden>
+        <svg aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="q" type="search" autocomplete="off">
+      </label>
+      <ul id="history"></ul>
+    </section>
+  </main>
+
+  <dialog id="sheet"></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

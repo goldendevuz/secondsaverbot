@@ -22,6 +22,21 @@ ADMIN_ID=your_telegram_id
 $ docker compose up --build
 ```
 
+## Mini App
+
+Paste a link, pick a quality (or MP3, cover, a trimmed clip), watch the progress and get the file in the chat. Everything you downloaded stays in the history and can be sent again instantly. Languages: Uzbek, Russian, English.
+
+Telegram only opens Mini Apps over HTTPS. Set `WEBAPP_URL` in `.env` to an HTTPS address that forwards to the bot's port `8080`. The compose file ships an optional Cloudflare tunnel for that:
+
+```
+$ cloudflared tunnel create secondsaver
+$ cloudflared tunnel route dns secondsaver saver.example.com
+```
+
+then set `WEBAPP_URL`, `COMPOSE_PROFILES=tunnel`, `CLOUDFLARE_TUNNEL_ID` and `CLOUDFLARE_CREDENTIALS_FILE` (see `.env.example`).
+
+Tests: `python -m unittest discover -s tests` (inside the Docker image or any environment with the dependencies).
+
 ## Contributing
 Pull requests, bug reports, and feature suggestions are welcome! Please read our [Code of Conduct](https://github.com/anekobtw/youtube-dl-bot/blob/main/CODE_OF_CONDUCT.md)
 

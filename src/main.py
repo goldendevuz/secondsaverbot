@@ -2,7 +2,7 @@ import asyncio
 import logging
 import os
 
-from aiogram import Bot, Dispatcher
+from aiogram import Bot, Dispatcher, types
 from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.client.telegram import TelegramAPIServer, SimpleFilesPathWrapper
@@ -11,6 +11,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from dotenv import load_dotenv
 
 from handlers import router
+from web import start_web
 
 
 async def run_bot() -> None:
@@ -59,6 +60,16 @@ async def run_bot() -> None:
                     )
                 except Exception as e:
                     logging.error(f"Failed to send startup message to {admin_id}: {e}")
+
+    webapp_url = os.getenv("WEBAPP_URL", "")
+    if webapp_url.startswith("https://"):
+        await start_web(bot, int(os.getenv("WEB_PORT", "8080")))
+        try:
+            await bot.set_chat_menu_button(
+                menu_button=types.MenuButtonWebApp(text="Mini App", web_app=types.WebAppInfo(url=webapp_url))
+            )
+        except Exception as e:
+            logging.error(f"Failed to set the Mini App menu button: {e}")
 
     await dp.start_polling(bot)
 

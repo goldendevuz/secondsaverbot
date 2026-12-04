@@ -1,7 +1,8 @@
 import asyncio
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.types import InlineKeyboardButton
-from cache import get_cached_media, cache_media, get_cached_video, cache_video, put_url, get_url
+from cache import get_cached_media, cache_media, put_url, get_url
+from delivery import MAX_CLIP_SECONDS, TIKTOK_ENABLED, TooBig, deliver, remember
 import logging
 import os
 import shutil
@@ -14,18 +15,12 @@ from aiogram.fsm.state import State, StatesGroup
 from dotenv import load_dotenv
 
 from enums import Links, ProgressState, VideoStatusMessages
-from utils import (VIDEOS_DIR, download_video, download_audio, format_bytes, format_message,
-                   format_time, extract_youtube_id, fetch_youtube_info,
-                   fetch_tiktok_info, download_tiktok, extract_frame, extract_mp3,
-                   get_video_metadata, has_audio)
+from utils import (VIDEOS_DIR, format_bytes, format_message, format_time, extract_youtube_id,
+                   fetch_youtube_info, fetch_tiktok_info, download_tiktok, extract_frame,
+                   extract_mp3, get_video_metadata, has_audio)
 
 router = Router()
 load_dotenv()
-
-MAX_CLIP_SECONDS = 15 * 60
-# TikTok is blocked from the server (SNI DPI; WARP rejected). Set TIKTOK_ENABLED=true once a working PROXY_URL exists.
-TIKTOK_ENABLED = os.getenv("TIKTOK_ENABLED", "false").lower() in ("1", "true", "yes")
-
 
 class TrimStates(StatesGroup):
     waiting_range = State()
@@ -48,10 +43,6 @@ def parse_range(text: str) -> tuple[int, int] | None:
         return None
     a, b = parse_ts(m[0]), parse_ts(m[1])
     return (a, b) if a is not None and b is not None else None
-
-# Local Bot API supports up to 2000 MB (2 GB)
-MAX_TELEGRAM_SIZE = 2000 * 1024 * 1024
-FILES_URL = os.getenv("FILES_URL")
 
 
 def _esc(t: str) -> str:
@@ -154,20 +145,6 @@ async def handle_standart_download(message: types.Message):
 
     await message.react([types.reaction_type_emoji.ReactionTypeEmoji(emoji="👀")])
 
-    # 1. Check Redis cache for instant 0.5s response (if already fetched before)
-    cached = await get_cached_media(url)
-    if cached and cached.get("file_id"):
-        caption = VideoStatusMessages.Caption.value.format(url=url)
-        await message.answer_video(
-            video=cached["file_id"],
-            caption=caption,
-            width=cached.get("width", 0),
-            height=cached.get("height", 0),
-            duration=cached.get("duration", 0),
-        )
-        await message.delete()
-        return
-
     # YouTube video: rich info card with real sizes per quality
     is_yt = any(domain in url.lower() for domain in ["youtube.com", "youtu.be"])
     vid = extract_youtube_id(url) if is_yt else None
@@ -231,63 +208,23 @@ async def handle_standart_download(message: types.Message):
     # Reels, X, Facebook - direct instant download
     msg = await message.answer(format_message(ProgressState.PREPARING))
     try:
-        info = await download_video(msg, url, quality="720")
-        filename = info["filename"]
-        duration = info.get("duration", 0)
-
-        thumb_input = None
-        if info.get("thumbnail") and os.path.exists(info["thumbnail"]):
-            thumb_input = types.FSInputFile(info["thumbnail"])
-
-        video_input = types.FSInputFile(filename, chunk_size=4 * 1024 * 1024)
-
-        sent_msg = await message.answer_video(
-            video=video_input,
-            caption=(VideoStatusMessages.Caption.value.format(url=url)),
-            width=info.get("width", 0),
-            height=info.get("height", 0),
-            duration=duration,
-            thumbnail=thumb_input
-        )
-
-        if sent_msg and sent_msg.video:
-            await cache_media(
-                key=url,
-                file_id=sent_msg.video.file_id,
-                media_type="video",
-                width=info.get("width", 0),
-                height=info.get("height", 0),
-                duration=duration,
-                format_id=info.get("format_id"),
-                resolution=f"{info.get('width', 0)}x{info.get('height', 0)}",
-                filesize=info.get("filesize"),
-                vcodec=info.get("vcodec"),
-                acodec=info.get("acodec"),
-                ext=info.get("ext", "mp4")
-            )
-
-        if info.get("thumbnail") and os.path.exists(info["thumbnail"]):
-            try:
-                os.remove(info["thumbnail"])
-            except:
-                pass
-
-        # Telegram's file_id never expires, so the local copy is disposable once sent.
-        if os.path.exists(filename):
-            try:
-                os.remove(filename)
-            except:
-                pass
+        await deliver(message.bot, message.chat.id, message.from_user.id, url, "video", msg,
+                      thread_id=message.message_thread_id if message.is_topic_message else None)
     except Exception as e:
-        logging.exception(f"Direct download failed: {e}")
-        try:
-            await msg.delete()
-        except:
-            pass
-        await message.reply(VideoStatusMessages.VideoError.value)
+        await _fail(message, msg, e)
     else:
         await msg.delete()
         await message.delete()
+
+
+async def _fail(message: types.Message, progress: types.Message, error: Exception):
+    logging.error("Download failed", exc_info=error)
+    try:
+        await progress.delete()
+    except exceptions.TelegramAPIError:
+        pass
+    text = VideoStatusMessages.VideoTooBig if isinstance(error, TooBig) else VideoStatusMessages.VideoError
+    await message.reply(text.value)
 
 
 @router.callback_query(F.data.startswith("dl:"))
@@ -310,154 +247,15 @@ async def handle_quality_choice(callback: types.CallbackQuery, state: FSMContext
         return
 
     if choice == "cover":
-        try:
-            await callback.bot.send_photo(
-                chat_id=message.chat.id,
-                photo=f"https://i.ytimg.com/vi/{vid}/maxresdefault.jpg",
-                caption=VideoStatusMessages.Caption.value.format(url=url),
-            )
-        except exceptions.TelegramBadRequest:
-            await callback.bot.send_photo(
-                chat_id=message.chat.id,
-                photo=f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
-                caption=VideoStatusMessages.Caption.value.format(url=url),
-            )
+        await deliver(callback.bot, message.chat.id, callback.from_user.id, url, choice, None)
         return
 
     # Progress goes into a separate message so the card stays usable for other qualities
     msg = await message.answer(format_message(ProgressState.PREPARING))
-
-    cache_key = f"{url}#{choice}"
-
     try:
-        # Check cache
-        cached = await get_cached_media(cache_key)
-        if cached and cached.get("file_id"):
-            caption = VideoStatusMessages.Caption.value.format(url=url)
-            if cached.get("media_type") == "audio":
-                await callback.bot.send_audio(
-                    chat_id=callback.from_user.id,
-                    audio=cached["file_id"],
-                    caption=caption,
-                    title=cached.get("title"),
-                    performer=cached.get("performer"),
-                    duration=cached.get("duration", 0),
-                )
-            else:
-                await callback.bot.send_video(
-                    chat_id=callback.from_user.id,
-                    video=cached["file_id"],
-                    caption=caption,
-                    width=cached.get("width", 0),
-                    height=cached.get("height", 0),
-                    duration=cached.get("duration", 0),
-                )
-            await msg.delete()
-            return
-
-        # Audio choice
-        if choice == "audio":
-            info = await download_audio(msg, url)
-            filename = info["filename"]
-            duration = info.get("duration", 0)
-
-            thumb_input = None
-            if info.get("thumbnail") and os.path.exists(info["thumbnail"]):
-                thumb_input = types.FSInputFile(info["thumbnail"])
-
-            audio_input = types.FSInputFile(filename, chunk_size=4 * 1024 * 1024)
-
-            sent_msg = await callback.bot.send_audio(
-                chat_id=callback.from_user.id,
-                audio=audio_input,
-                caption=(VideoStatusMessages.Caption.value.format(url=url)),
-                duration=duration,
-                title=info.get("title"),
-                performer=info.get("performer"),
-                thumbnail=thumb_input
-            )
-
-            if sent_msg and sent_msg.audio:
-                await cache_media(
-                    key=cache_key,
-                    file_id=sent_msg.audio.file_id,
-                    media_type="audio",
-                    duration=duration,
-                    title=info.get("title"),
-                    performer=info.get("performer"),
-                    format_id=info.get("format_id"),
-                    filesize=info.get("filesize"),
-                    ext=info.get("ext", "m4a")
-                )
-
-            if info.get("thumbnail") and os.path.exists(info["thumbnail"]):
-                try:
-                    os.remove(info["thumbnail"])
-                except:
-                    pass
-
-            if os.path.exists(filename):
-                try:
-                    os.remove(filename)
-                except:
-                    pass
-        else:
-            # Video choice (360p or 720p)
-            info = await download_video(msg, url, quality=choice)
-            filename = info["filename"]
-            duration = info.get("duration", 0)
-
-            thumb_input = None
-            if info.get("thumbnail") and os.path.exists(info["thumbnail"]):
-                thumb_input = types.FSInputFile(info["thumbnail"])
-
-            video_input = types.FSInputFile(filename, chunk_size=4 * 1024 * 1024)
-
-            sent_msg = await callback.bot.send_video(
-                chat_id=callback.from_user.id,
-                video=video_input,
-                caption=(VideoStatusMessages.Caption.value.format(url=url)),
-                width=info.get("width", 0),
-                height=info.get("height", 0),
-                duration=duration,
-                thumbnail=thumb_input
-            )
-
-            if sent_msg and sent_msg.video:
-                await cache_media(
-                    key=cache_key,
-                    file_id=sent_msg.video.file_id,
-                    media_type="video",
-                    width=info.get("width", 0),
-                    height=info.get("height", 0),
-                    duration=duration,
-                    format_id=info.get("format_id"),
-                    resolution=f"{info.get('width', 0)}x{info.get('height', 0)}",
-                    filesize=info.get("filesize"),
-                    vcodec=info.get("vcodec"),
-                    acodec=info.get("acodec"),
-                    ext=info.get("ext", "mp4")
-                )
-
-            if info.get("thumbnail") and os.path.exists(info["thumbnail"]):
-                try:
-                    os.remove(info["thumbnail"])
-                except:
-                    pass
-
-            if os.path.exists(filename):
-                try:
-                    os.remove(filename)
-                except:
-                    pass
-
+        await deliver(callback.bot, callback.from_user.id, callback.from_user.id, url, choice, msg)
     except Exception as e:
-        logging.exception(f"Download choice failed: {e}")
-        try:
-            await msg.delete()
-        except:
-            pass
-        await message.reply(VideoStatusMessages.VideoError.value)
+        await _fail(message, msg, e)
     else:
         await msg.delete()
 
@@ -516,6 +314,8 @@ async def handle_tiktok_choice(callback: types.CallbackQuery):
                 await cache_media(key=cache_key, file_id=sent.audio.file_id, media_type="audio",
                                   duration=duration, title=info["title"][:60],
                                   performer=info.get("author") or "TikTok", ext="mp3")
+                await remember(callback.from_user.id, url, "audio", "audio", sent.audio.file_id,
+                               title=info["title"][:60], duration=duration, thumb=info.get("cover"))
         else:
             sent = await callback.bot.send_video(
                 chat_id=chat_id,
@@ -528,6 +328,8 @@ async def handle_tiktok_choice(callback: types.CallbackQuery):
             if sent and sent.video:
                 await cache_media(key=cache_key, file_id=sent.video.file_id, media_type="video",
                                   width=meta["width"], height=meta["height"], duration=duration, ext="mp4")
+                await remember(callback.from_user.id, url, "video", "video", sent.video.file_id,
+                               title=info["title"][:60], duration=duration, thumb=info.get("cover"))
     except Exception as e:
         logging.exception(f"TikTok download failed: {e}")
         await callback.message.answer(VideoStatusMessages.VideoError.value)
@@ -563,33 +365,12 @@ async def handle_trim_range(message: types.Message, state: FSMContext):
     await state.clear()
     url = f"https://www.youtube.com/watch?v={vid}"
     msg = await message.answer(format_message(ProgressState.PREPARING))
-    info = None
     try:
-        info = await download_video(msg, url, quality="720", clip=(start, end))
-        await message.answer_video(
-            video=types.FSInputFile(info["filename"], chunk_size=4 * 1024 * 1024),
-            caption=f"✂️ <b>{format_time(start)} – {format_time(end)}</b>\n"
-                    + VideoStatusMessages.Caption.value.format(url=f"{url}&t={start}"),
-            width=info.get("width", 0),
-            height=info.get("height", 0),
-            duration=info.get("duration", 0),
-            thumbnail=types.FSInputFile(info["thumbnail"]) if info.get("thumbnail") and os.path.exists(info["thumbnail"]) else None,
-        )
+        await deliver(message.bot, message.chat.id, message.from_user.id, url, "720", msg, clip=(start, end))
     except Exception as e:
-        logging.exception(f"Trim failed: {e}")
-        await message.reply(VideoStatusMessages.VideoError.value)
-    finally:
-        try:
-            await msg.delete()
-        except Exception:
-            pass
-        if info:
-            for key in ("filename", "thumbnail"):
-                if info.get(key) and os.path.exists(info[key]):
-                    try:
-                        os.remove(info[key])
-                    except Exception:
-                        pass
+        await _fail(message, msg, e)
+    else:
+        await msg.delete()
 
 
 @router.message(Command("stats"))
@@ -641,10 +422,29 @@ async def clean(message: types.Message):
     await message.answer(f"{deleted} ta fayl o'chirildi.")
 
 
+def miniapp_keyboard() -> types.InlineKeyboardMarkup | None:
+    # Telegram only opens Mini Apps over HTTPS; unset means the button is hidden
+    url = os.getenv("WEBAPP_URL", "")
+    if not url.startswith("https://"):
+        return None
+    kb = InlineKeyboardBuilder()
+    kb.row(InlineKeyboardButton(text="⚡ Mini App'ni ochish", web_app=types.WebAppInfo(url=url)))
+    return kb.as_markup()
+
+
+@router.message(Command("app"), F.chat.type == "private")
+async def open_app(message: types.Message):
+    markup = miniapp_keyboard()
+    if markup:
+        await message.answer("Havolani qo'ying, sifatni tanlang, tarixdan qayta oling:", reply_markup=markup)
+
+
 @router.message(CommandStart())
 async def start(message: types.Message):
     await message.answer(
         f"Assalomu alaykum, @{message.from_user.username or message.from_user.first_name}!\n\n"
         "Yuklab olmoqchi bo'lgan video havolasini yuboring (YouTube, Instagram, Twitter, Facebook).\n\n"
         "⚡ Tezkor va qulay yuklab olish xizmati!",
+        # web_app buttons are only valid in private chats
+        reply_markup=miniapp_keyboard() if message.chat.type == "private" else None,
     )

@@ -134,6 +134,14 @@ def format_message(
     return "\n".join(lines)
 
 
+async def report(msg, state: ProgressState, progress: float = 0, speed=None, eta=None) -> None:
+    """A chat message gets the text card; a Mini App job takes the raw numbers."""
+    if hasattr(msg, "report"):
+        msg.report(state, progress, speed, eta)
+    else:
+        await msg.edit_text(format_message(state, progress, speed, eta))
+
+
 async def fetch_tiktok_info(url: str) -> dict:
     """Metadata and direct links for a TikTok post via tikwm."""
     async with aiohttp.ClientSession() as session:
@@ -280,9 +288,7 @@ async def download_video(msg: types.Message, url: str, quality: str = '720', cli
 
     async def update_progress() -> None:
         try:
-            await msg.edit_text(
-                format_message(current_state[0], progress[0], stats[0], stats[1])
-            )
+            await report(msg, current_state[0], progress[0], stats[0], stats[1])
         except exceptions.TelegramBadRequest:
             pass  # "message is not modified"
 
@@ -435,27 +441,16 @@ async def download_video(msg: types.Message, url: str, quality: str = '720', cli
                     "vcodec": info.get("vcodec"),
                     "acodec": info.get("acodec"),
                     "ext": file_path.suffix.lstrip(".") or info.get("ext", "mp4"),
+                    "title": info.get("title"),
+                    "thumb_url": info.get("thumbnail"),
                 }
         finally:
             if tmp_cookies:
                 Path(tmp_cookies.name).unlink(missing_ok=True)
 
     info = await loop.run_in_executor(None, download)
-
-    await msg.edit_text(format_message(ProgressState.FINALIZING))
-
-    return {
-        "filename": info["filename"],
-        "width": info["width"],
-        "height": info["height"],
-        "duration": info.get("duration", 0),
-        "thumbnail": info.get("thumbnail"),
-        "format_id": info.get("format_id"),
-        "filesize": info.get("filesize"),
-        "vcodec": info.get("vcodec"),
-        "acodec": info.get("acodec"),
-        "ext": info.get("ext", "mp4"),
-    }
+    await report(msg, ProgressState.FINALIZING)
+    return info
 
 
 async def download_audio(msg: types.Message, url: str):
@@ -466,9 +461,7 @@ async def download_audio(msg: types.Message, url: str):
 
     async def update_progress() -> None:
         try:
-            await msg.edit_text(
-                format_message(ProgressState.AUDIO_DOWNLOADING, progress[0], stats[0], stats[1])
-            )
+            await report(msg, ProgressState.AUDIO_DOWNLOADING, progress[0], stats[0], stats[1])
         except exceptions.TelegramBadRequest:
             pass
 
@@ -552,14 +545,30 @@ async def download_audio(msg: types.Message, url: str):
                     "filesize": file_path.stat().st_size if file_path.exists() else info.get("filesize"),
                     "format_id": info.get("format_id"),
                     "ext": file_path.suffix.lstrip(".") or "m4a",
+                    "thumb_url": info.get("thumbnail"),
                 }
         finally:
             if tmp_cookies:
                 Path(tmp_cookies.name).unlink(missing_ok=True)
 
     info = await loop.run_in_executor(None, download)
-    await msg.edit_text(format_message(ProgressState.FINALIZING))
+    await report(msg, ProgressState.FINALIZING)
     return info
+
+
+# YouTube covers are sent by URL, so the title seen on the info card is kept for the history
+_titles: dict[str, str] = {}
+
+
+def remember_title(vid: str | None, title: str | None) -> None:
+    if vid and title:
+        _titles[vid] = title
+        if len(_titles) > 500:
+            _titles.pop(next(iter(_titles)))
+
+
+def title_of(vid: str | None) -> str | None:
+    return _titles.get(vid)
 
 
 def extract_youtube_id(url: str) -> str | None:
@@ -619,6 +628,7 @@ async def fetch_youtube_info(url: str) -> dict:
             std = min((x for x in ladder if x >= h - 10), default=h)
             sizes[std] = max(sizes.get(std, 0), size)
 
+        remember_title(info.get("id"), info.get("title"))
         return {
             "id": info.get("id"),
             "title": info.get("title") or "Video",
