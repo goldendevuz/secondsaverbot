@@ -2,7 +2,7 @@ import asyncio
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.types import InlineKeyboardButton
 from cache import get_cached_media, cache_media, put_url, get_url
-from delivery import MAX_CLIP_SECONDS, TIKTOK_ENABLED, TooBig, deliver, remember
+from delivery import MAX_CLIP_SECONDS, MAX_TELEGRAM_SIZE, TIKTOK_ENABLED, TooBig, deliver, remember
 import logging
 import os
 import shutil
@@ -69,14 +69,16 @@ def build_youtube_card(info: dict, vid: str):
 
     sizes = info["sizes"]
     for height, size in sizes.items():
-        lines.append(f"▫️ <code>{height}p</code> — {_size(size)}")
+        over = " — 2 GB dan katta" if size > MAX_TELEGRAM_SIZE else ""
+        lines.append(f"▫️ <code>{height}p</code> — {_size(size)}{over}")
     if info.get("audio_size"):
         lines.append(f"▫️ <code>MP3</code> — {_size(info['audio_size'])}")
     lines.append("")
     lines.append("👇 <b>Sifatni tanlang</b>")
 
     icons = {144: "🪶", 240: "🪶", 360: "⚡", 480: "📱", 720: "🔥", 1080: "💎", 1440: "👑", 2160: "👑"}
-    heights = list(sizes) or [360, 720]
+    # no button for what Telegram cannot take: it would download everything, then fail
+    heights = [h for h in sizes if sizes[h] <= MAX_TELEGRAM_SIZE] if sizes else [360, 720]
     kb = InlineKeyboardBuilder()
     buttons = [
         InlineKeyboardButton(

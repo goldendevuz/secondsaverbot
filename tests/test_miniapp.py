@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import cache  # noqa: E402
 import delivery  # noqa: E402
+import handlers  # noqa: E402
 import web  # noqa: E402
 
 TOKEN = "123456:TEST-token"
@@ -136,6 +137,16 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(clip_file.exists())
         item = (await cache.get_history(3))[0]
         self.assertEqual((item["file_id"], item["clip"], item["size"]), ("NEW", [1, 6], 10))
+
+
+class CardTests(unittest.TestCase):
+    def test_no_button_for_a_quality_telegram_cannot_take(self):
+        info = {"title": "T", "sizes": {720: 1000, 2160: delivery.MAX_TELEGRAM_SIZE + 1}, "channel_id": None}
+        text, markup = handlers.build_youtube_card(info, "vid")
+        data = [b.callback_data for row in markup.inline_keyboard for b in row]
+        self.assertIn("dl:720:vid", data)
+        self.assertNotIn("dl:2160:vid", data)
+        self.assertIn("2160p", text)
 
 
 if __name__ == "__main__":

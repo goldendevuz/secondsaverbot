@@ -10,10 +10,15 @@ const ERRORS = {
   unreachable: "unreachable", not_feed: "notFeed", limit: "limit",
 };
 
-const code = tg?.initDataUnsafe?.user?.language_code?.slice(0, 2);
+/* The person's own pick wins over the language of their Telegram app. */
+const picked = () => { try { return localStorage.getItem("lang"); } catch { return null; } };
+const code = picked() || tg?.initDataUnsafe?.user?.language_code?.slice(0, 2);
 const lang = I18N[code] ? code : "uz";
 const state = { maxClip: 900, card: null, choice: null, clip: null, jobs: [], history: [], q: "", lookup: 0 };
 const dismissed = new Set();
+/* delivery.py MAX_TELEGRAM_SIZE; a trimmed clip can be sent from any quality */
+const MAX_BYTES = 2000 * 1024 * 1024;
+const oversized = (option) => !state.clip && option.size > MAX_BYTES;
 
 const t = (key, vars = {}) => String(I18N[lang][key]).replace(/\{(\w+)\}/g, (_, name) => vars[name]);
 const errorText = (error) => t(ERRORS[error?.code] || "fail");
@@ -129,8 +134,9 @@ async function lookup(raw) {
     if (turn !== state.lookup) return;
     state.card = card;
     const heights = card.qualities?.map((q) => q.height) || [];
+    const fits = card.qualities?.filter((q) => !(q.size > MAX_BYTES)).map((q) => q.height) || [];
     state.choice = card.kind === "direct" ? "video"
-      : heights.includes(720) ? "720" : String(heights.at(-1) || 720);
+      : fits.includes(720) ? "720" : String(fits.at(-1) || heights[0] || 720);
     state.clip = null;
     renderCard();
   } catch (error) {
@@ -172,7 +178,6 @@ function options(card) {
 function renderCard() {
   const card = state.card;
   const list = options(card);
-  const largest = Math.max(1, ...list.map((o) => o.size || 0));
   const meta = [card.channel, card.duration && clock(card.duration),
     card.views && t("views", { n: new Intl.NumberFormat(lang, { notation: "compact" }).format(card.views) })];
 
@@ -196,18 +201,18 @@ function renderCard() {
         type: "radio", name: "format", value: option.value, checked: option.value === state.choice,
         onchange: () => { state.choice = option.value; haptic(); renderCard(); },
       });
-      const meter = h("i", { class: "meter" });
-      meter.style.setProperty("--share", (option.size || 0) / largest);
-      return h("label", {}, input, icon(choiceIcon(option.value)),
+      return h("label", { class: oversized(option) && "over" }, input, icon(choiceIcon(option.value)),
         h("span", { class: "name" }, choiceLabel(option.value)),
-        h("span", { class: "bytes" }, size(option.size)), meter);
+        h("span", { class: "bytes" },
+          [size(option.size), oversized(option) && t("over")].filter(Boolean).join(" · ")));
     })) : null;
 
   const canTrim = card.duration > 1 && /^\d+$/.test(state.choice);
   const chosen = list.find((o) => o.value === state.choice);
   const bytes = !state.clip && chosen?.size ? size(chosen.size) : "";
   const parts = [t("download"), card.kind === "youtube" ? choiceLabel(state.choice) : null, bytes];
-  const button = h("button", { type: "button", class: "btn wide", id: "go", onclick: start },
+  const blocked = Boolean(chosen) && oversized(chosen);
+  const button = h("button", { type: "button", class: "btn wide", id: "go", onclick: start, disabled: blocked },
     icon("down"), parts.filter(Boolean).join(" · "));
 
   const channel = card.channel_id
@@ -217,7 +222,8 @@ function renderCard() {
     }, icon("bell"), t("followChannel"))
     : null;
   $("result").replaceChildren(h("article", { class: "card" }, head, formats,
-    canTrim ? trimControls(card.duration) : null, button, channel));
+    canTrim ? trimControls(card.duration) : null,
+    blocked ? h("p", { class: "hint error" }, t("tooBig")) : null, button, channel));
 }
 
 function trimControls(duration) {
@@ -499,6 +505,15 @@ async function follow(url, button) {
   }
 }
 
+/* ---------- language ---------- */
+const languages = () => h("div", { class: "langs", role: "group", "aria-label": "Til / Язык / Language" },
+  Object.keys(I18N).map((id) => h("button", { type: "button", lang: id, "aria-pressed": String(id === lang),
+    onclick: () => {
+      if (id === lang) return;
+      try { localStorage.setItem("lang", id); } catch { return; }
+      location.reload();
+    } }, id.toUpperCase())));
+
 /* ---------- boot ---------- */
 function theme() {
   document.documentElement.dataset.theme = tg?.colorScheme === "dark" ? "dark" : "light";
@@ -512,6 +527,7 @@ function theme() {
 
 function boot() {
   document.documentElement.lang = lang;
+  document.querySelector(".brand").append(languages());
   for (const node of document.querySelectorAll("[data-t]")) node.textContent = t(node.dataset.t);
   $("url").placeholder = t("placeholder");
   $("url").setAttribute("aria-label", t("placeholder"));

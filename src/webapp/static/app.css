@@ -125,9 +125,7 @@ input::placeholder { color: var(--muted); }
 .formats label:has(:focus-visible) { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .formats .name { flex: 1; font-weight: 500; }
 .formats .bytes { font-size: 13px; font-variant-numeric: tabular-nums; }
-/* relative file size, so the cost of each quality is visible at a glance */
-.meter { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--share) * 100%); background: var(--accent-ink); opacity: 0.55; }
-label:has(:checked) .meter { background: var(--on-accent); }
+.formats label.over .name, .formats label.over .bytes { opacity: 0.6; }
 
 .trim { display: grid; gap: 10px; padding: 4px 2px; }
 .trim .row { display: flex; align-items: center; gap: 12px; min-height: 40px; cursor: pointer; }
@@ -208,3 +206,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.55); }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+.langs { display: flex; flex: none; margin-left: auto; padding: 3px; border-radius: 99px; background: var(--raised); }
+.langs button { border: 0; padding: 6px 10px; border-radius: 99px; background: none; color: var(--muted); font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1; cursor: pointer; }
+.langs button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .16); }
