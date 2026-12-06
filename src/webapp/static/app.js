@@ -466,7 +466,9 @@ function renderSubs(items) {
     let armed = false;
     return h("li", {},
       h("span", { class: "entry" },
-        h("span", { class: "cover small" }, icon(item.youtube ? "video" : item.instagram ? "image" : "rss")),
+        h("span", { class: "cover small" }, item.icon
+          ? h("img", { src: item.icon, alt: "", loading: "lazy" })
+          : icon(item.youtube ? "video" : item.instagram ? "image" : "rss")),
         h("span", { class: "body" }, h("strong", {}, item.title),
           h("span", { class: "meta" }, item.youtube ? "YouTube" : item.instagram ? "Instagram" : shortUrl(item.url)))),
       h("button", {

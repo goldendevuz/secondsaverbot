@@ -175,7 +175,7 @@ def is_instagram_profile(url: str) -> bool:
     return bool(re.match(r"https://(www\.)?instagram\.com/[A-Za-z0-9_.]+/?(\?.*)?$", url.strip()))
 
 
-async def load_instagram(url: str) -> tuple[str, str, list[dict]]:
+async def load_instagram(url: str) -> tuple[str, str, list[dict], str]:
     """Recent posts on a public Instagram profile. Instagram has no RSS, so yt-dlp lists them directly."""
     loop = asyncio.get_running_loop()
 
@@ -200,22 +200,24 @@ async def load_instagram(url: str) -> tuple[str, str, list[dict]]:
                         "link": link, "summary": "", "image": e.get("thumbnail") or "", "at": 0})
     if not entries:
         raise FeedError("unreachable")  # private account, or nothing visible without login
-    return url, f"@{username}", entries
+    return url, f"@{username}", entries, info.get("thumbnail") or ""
 
 
-async def load(url: str) -> tuple[str, str, list[dict]]:
-    """-> (feed address, title, entries). A web page is swapped for the feed it links to."""
+async def load(url: str) -> tuple[str, str, list[dict], str]:
+    """-> (feed address, title, entries, icon). A web page is swapped for the feed it links to."""
     if is_instagram_profile(url):
         return await load_instagram(url)
     body, final = await fetch(url)
     try:
-        return (url, *parse(body))
+        title, entries = parse(body)
+        return url, title, entries, ""
     except FeedError:
         found = discover(body, final)
         if not found:
             raise
     body, _ = await fetch(found)
-    return (found, *parse(body))
+    title, entries = parse(body)
+    return found, title, entries, ""
 
 
 def is_youtube_page(url: str) -> bool:
@@ -250,7 +252,28 @@ async def resolve(url: str) -> str:
     return f"{YOUTUBE_FEED}?channel_id={found}"
 
 
-# ---- Storage: one hash, feed id -> {url, title, users, seen}
+async def _youtube_channel_icon(channel_id: str) -> str:
+    """The channel's round avatar, fetched once and cached on the feed."""
+    loop = asyncio.get_running_loop()
+
+    def run():
+        opts = {"quiet": True, "no_warnings": True, "extract_flat": True, "playlist_items": "0"}
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            return ydl.extract_info(f"https://www.youtube.com/channel/{channel_id}", download=False)
+
+    try:
+        info = await asyncio.wait_for(loop.run_in_executor(None, run), 30)
+    except Exception as e:
+        logging.info("Channel icon fetch failed for %s: %s", channel_id, e)
+        return ""
+    return next((t.get("url") or "" for t in info.get("thumbnails") or [] if t.get("id") == "avatar_uncropped"), "")
+
+
+def _channel_id_from_feed_url(address: str) -> str | None:
+    return URL(address).query.get("channel_id") if address.startswith(YOUTUBE_FEED) else None
+
+
+# ---- Storage: one hash, feed id -> {url, title, users, seen, icon}
 _memory: dict[str, str] = {}
 _lock = asyncio.Lock()
 
@@ -276,23 +299,45 @@ async def _save(feed_id: str, feed: dict | None) -> None:
 
 
 def _public_view(feed_id: str, feed: dict) -> dict:
-    return {"id": feed_id, "title": feed["title"], "url": feed["url"],
+    return {"id": feed_id, "title": feed["title"], "url": feed["url"], "icon": feed.get("icon") or "",
             "youtube": feed["url"].startswith(YOUTUBE_FEED),
             "instagram": is_instagram_profile(feed["url"])}
 
 
+async def _backfill_icon(feed_id: str, feed: dict) -> None:
+    """Fills in the icon for a feed subscribed before this field existed."""
+    channel_id = _channel_id_from_feed_url(feed["url"])
+    if not channel_id:
+        return
+    icon = await _youtube_channel_icon(channel_id)
+    if not icon:
+        return
+    async with _lock:
+        feeds = await all_feeds()
+        current = feeds.get(feed_id)
+        if current and not current.get("icon"):
+            current["icon"] = icon
+            await _save(feed_id, current)
+    feed["icon"] = icon
+
+
 async def subscriptions(user: int) -> list[dict]:
-    return sorted((_public_view(k, f) for k, f in (await all_feeds()).items() if user in f["users"]),
-                  key=lambda f: f["title"].lower())
+    mine = {k: f for k, f in (await all_feeds()).items() if user in f["users"]}
+    await asyncio.gather(*(_backfill_icon(k, f) for k, f in mine.items() if not f.get("icon")))
+    return sorted((_public_view(k, f) for k, f in mine.items()), key=lambda f: f["title"].lower())
 
 
 async def subscribe(user: int, url: str) -> dict:
-    address, title, entries = await load(await resolve(url))
+    address, title, entries, icon = await load(await resolve(url))
     feed_id = hashlib.sha1(address.encode()).hexdigest()[:12]
+    if not icon and feed_id not in await all_feeds():
+        channel_id = _channel_id_from_feed_url(address)
+        if channel_id:
+            icon = await _youtube_channel_icon(channel_id)
     async with _lock:
         feeds = await all_feeds()
         # what is already published counts as seen: only later items are announced
-        feed = feeds.get(feed_id) or {"url": address, "title": title, "users": [],
+        feed = feeds.get(feed_id) or {"url": address, "title": title, "users": [], "icon": icon,
                                       "seen": [e["id"] for e in entries][:SEEN_LIMIT]}
         if user not in feed["users"]:
             if sum(user in f["users"] for f in feeds.values()) >= PER_USER:
@@ -321,7 +366,7 @@ async def check(announce) -> None:
     """One round over every feed; announce(feed_id, feed, entry) gets each new item, oldest first."""
     for feed_id, feed in (await all_feeds()).items():
         try:
-            _, _, entries = await load(feed["url"])
+            _, _, entries, _ = await load(feed["url"])
             seen = set(feed["seen"])
             fresh = [e for e in entries if e["id"] not in seen][:NEW_PER_CHECK]
             if not fresh:
