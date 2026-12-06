@@ -5,9 +5,10 @@ import time
 from pathlib import Path
 
 from aiogram import Bot, exceptions, types
+from aiogram.utils.keyboard import InlineKeyboardBuilder
 from dotenv import load_dotenv
 
-from cache import add_history, cache_media, get_cached_media
+from cache import add_history, cache_media, get_cached_media, put_url
 from enums import Links, VideoStatusMessages
 from utils import download_audio, download_video, extract_youtube_id, format_time, title_of
 
@@ -23,6 +24,21 @@ TIKTOK_ENABLED = os.getenv("TIKTOK_ENABLED", "false").lower() in ("1", "true", "
 
 class TooBig(Exception):
     pass
+
+
+async def media_keyboard(url: str, media_type: str) -> types.InlineKeyboardMarkup | None:
+    """Yuborilgan video/audio ostidagi tugmalar: qo'shiqni topish, MP3, tavsif."""
+    if media_type not in ("video", "audio"):
+        return None
+    token = await put_url(url)
+    kb = InlineKeyboardBuilder()
+    kb.row(types.InlineKeyboardButton(text="🎵 Qo'shiqni topish", callback_data=f"m:song:{token}"))
+    row = [types.InlineKeyboardButton(text="📝 Tavsif", callback_data=f"m:desc:{token}")]
+    if media_type == "video":
+        mp3 = f"tt:audio:{token}" if platform_of(url) == "tiktok" else f"m:mp3:{token}"
+        row.insert(0, types.InlineKeyboardButton(text="🎧 MP3", callback_data=mp3))
+    kb.row(*row)
+    return kb.as_markup()
 
 
 def is_supported(url: str) -> bool:
@@ -59,9 +75,9 @@ async def remember(user_id: int, url: str, choice: str, media_type: str, file_id
     })
 
 
-async def send_saved(bot: Bot, chat_id: int, item: dict, caption: str, thread_id=None):
+async def send_saved(bot: Bot, chat_id: int, item: dict, caption: str, thread_id=None, reply_markup=None):
     """Re-sends something Telegram already has, by file_id."""
-    common = {"chat_id": chat_id, "caption": caption, "message_thread_id": thread_id}
+    common = {"chat_id": chat_id, "caption": caption, "message_thread_id": thread_id, "reply_markup": reply_markup}
     if item.get("media_type") == "audio":
         return await bot.send_audio(audio=item["file_id"], title=item.get("title"),
                                     performer=item.get("performer"), duration=item.get("duration", 0), **common)
@@ -95,7 +111,8 @@ async def deliver(bot: Bot, chat_id: int, user_id: int, url: str, choice: str, s
     cache_key = url if choice == "video" else f"{url}#{choice}"
     cached = None if clip else await get_cached_media(cache_key)
     if cached and cached.get("file_id"):
-        await send_saved(bot, chat_id, cached, caption, thread_id)
+        await send_saved(bot, chat_id, cached, caption, thread_id,
+                         await media_keyboard(url, cached.get("media_type", "video")))
         await remember(user_id, url, choice, cached.get("media_type", "video"), cached["file_id"],
                        title=cached.get("title"), duration=cached.get("duration"),
                        size=cached.get("filesize"), thumb=cached.get("thumb"))
@@ -116,6 +133,7 @@ async def deliver(bot: Bot, chat_id: int, user_id: int, url: str, choice: str, s
             "chat_id": chat_id, "caption": caption, "message_thread_id": thread_id,
             "duration": info.get("duration", 0),
             "thumbnail": types.FSInputFile(info["thumbnail"]) if _local(info.get("thumbnail")) else None,
+            "reply_markup": None if clip else await media_keyboard(url, "audio" if choice == "audio" else "video"),
         }
         media = types.FSInputFile(info["filename"], chunk_size=4 * 1024 * 1024)
         if choice == "audio":

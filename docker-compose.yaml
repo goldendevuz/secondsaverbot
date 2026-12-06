@@ -34,6 +34,10 @@ services:
     volumes:
       - videos:/app/src/videos
       - ./cookies.txt:/app/cookies.txt
+      # foydalanuvchi yuborgan fayllar (qo'shiq topish): lokal Bot API ularni shu yerga yozadi, guruh o'qiy oladi
+      - telegram-bot-api-data:/var/lib/telegram-bot-api:ro
+    group_add:
+      - "101"  # telegram-bot-api guruhi
 
     restart: unless-stopped
     stop_signal: SIGINT

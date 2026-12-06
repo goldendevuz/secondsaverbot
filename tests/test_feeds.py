@@ -78,7 +78,7 @@ class SubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.entries = feeds.parse(ATOM)[1]
 
         async def load(url):
-            return url, "Channel", list(self.entries)
+            return url, "Channel", list(self.entries), ""
 
         patcher = mock.patch.object(feeds, "load", load)
         patcher.start()

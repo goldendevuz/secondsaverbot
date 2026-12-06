@@ -662,3 +662,89 @@ async def fetch_youtube_info(url: str) -> dict:
         }
 
     return await loop.run_in_executor(None, run)
+
+
+def _ydl_opts(url: str, **extra) -> tuple[dict, str | None]:
+    """yt-dlp sozlamalari + cookies'ning vaqtinchalik nusxasi (yt-dlp faylni qayta yozadi). Nusxani chaqiruvchi o'chiradi."""
+    import tempfile
+    is_instagram = "instagram.com" in url.lower()
+    opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "noprogress": True,
+        "noplaylist": True,
+        "proxy": None if is_instagram else (os.getenv("PROXY_URL") or os.getenv("WARP_PROXY", "socks5://warp:9091")),
+        "js_runtimes": {"quickjs": {"path": "/usr/bin/qjs"}} if shutil.which("qjs") else {},
+        **extra,
+    }
+    tmp = None
+    if not is_instagram and COOKIES_FILE.is_file() and COOKIES_FILE.stat().st_size > 10:
+        text = COOKIES_FILE.read_text(encoding="utf-8").strip()
+        if "# Netscape" in text or "\t" in text:
+            f = tempfile.NamedTemporaryFile(suffix=".txt", delete=False, mode="w", encoding="utf-8")
+            f.write(text + "\n")
+            f.close()
+            opts["cookiefile"] = tmp = f.name
+    return opts, tmp
+
+
+async def fetch_audio_head(url: str, seconds: int = 180) -> tuple[Path, dict]:
+    """Faqat boshidagi `seconds` soniyalik audio (qo'shiq topish uchun yetarli) va ma'lumotlar."""
+    loop = asyncio.get_running_loop()
+
+    def run():
+        out = VIDEOS_DIR / f"song-{uuid.uuid4()}.%(ext)s"
+        opts, tmp = _ydl_opts(
+            url,
+            format="bestaudio[ext=m4a]/bestaudio/best",
+            outtmpl=str(out),
+            download_ranges=yt_dlp.utils.download_range_func(None, [(0, seconds)]),
+        )
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+                path = Path(ydl.prepare_filename(info))
+        finally:
+            if tmp:
+                Path(tmp).unlink(missing_ok=True)
+        if not path.exists():
+            raise RuntimeError("audio not downloaded")
+        return path, {"track": info.get("track"), "artist": info.get("artist") or info.get("creator")}
+
+    return await loop.run_in_executor(None, run)
+
+
+async def fetch_description(url: str) -> str:
+    """Post tavsifi (Instagram caption, YouTube description); yo'q bo'lsa — bo'sh."""
+    loop = asyncio.get_running_loop()
+
+    def run():
+        opts, tmp = _ydl_opts(url, skip_download=True)
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+        finally:
+            if tmp:
+                Path(tmp).unlink(missing_ok=True)
+        return (info.get("description") or "").strip()
+
+    return await loop.run_in_executor(None, run)
+
+
+async def youtube_search(query: str) -> str | None:
+    """Birinchi YouTube natijasining havolasi (to'liq qo'shiqni yuklash uchun)."""
+    loop = asyncio.get_running_loop()
+
+    def run():
+        opts, tmp = _ydl_opts("https://www.youtube.com/", extract_flat=True, skip_download=True)
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(f"ytsearch1:{query}", download=False)
+        finally:
+            if tmp:
+                Path(tmp).unlink(missing_ok=True)
+        entries = info.get("entries") or []
+        vid = entries[0].get("id") if entries else None
+        return f"https://www.youtube.com/watch?v={vid}" if vid else None
+
+    return await loop.run_in_executor(None, run)

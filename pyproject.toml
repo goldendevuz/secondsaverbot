@@ -15,7 +15,8 @@ dependencies = [
     "pillow (>=13.0.0,<14.0.0)",
     "youthon (>=0.5.0,<0.6.0)",
     "redis (>=5.0.0)",
-    "aiohttp-socks (>=0.12.0,<0.13.0)"
+    "aiohttp-socks (>=0.12.0,<0.13.0)",
+    "shazamio (>=0.9.0,<0.10.0)"
 ]
 
 [build-system]

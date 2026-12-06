@@ -58,7 +58,7 @@ main {
 
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -0.01em; }
 .mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--accent); color: var(--on-accent); }
-.mark svg { width: 17px; height: 17px; stroke: none; }
+.mark svg { width: 26px; height: 26px; stroke-width: 4.2; }
 
 .hero { padding: 36px 0 8px; }
 h1 { font-size: clamp(30px, 9vw, 44px); line-height: 1.02; font-weight: 800; letter-spacing: -0.03em; }
@@ -111,6 +111,13 @@ input::placeholder { color: var(--muted); }
 .skeleton .line { height: 12px; width: 45%; border-radius: 6px; background: var(--raised); }
 .skeleton .line.wide { width: 85%; }
 @keyframes pulse { to { opacity: 0.45; } }
+
+/* yuklanish belgisi: logodagi ikki S o'zini chizadi */
+.ss-loader { position: absolute; inset: 0; margin: auto; width: 64px; height: 64px; color: var(--accent-ink); stroke-width: 4.2; }
+.ss-loader path { stroke-dasharray: 1; animation: ss-draw 1.6s var(--ease) infinite; }
+.ss-loader path + path { animation-delay: 0.22s; }
+@keyframes ss-draw { 0% { stroke-dashoffset: 1; } 55% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -1; } }
+@media (prefers-reduced-motion: reduce) { .ss-loader path { animation: none; stroke-dasharray: none; } }
 
 .formats { display: grid; gap: 6px; border: 0; padding: 0; }
 .formats legend { margin-bottom: 8px; font-weight: 600; }

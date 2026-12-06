@@ -2,7 +2,9 @@ import asyncio
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.types import InlineKeyboardButton
 from cache import get_cached_media, cache_media, put_url, get_url
-from delivery import MAX_CLIP_SECONDS, MAX_TELEGRAM_SIZE, TIKTOK_ENABLED, TooBig, deliver, remember
+from delivery import (MAX_CLIP_SECONDS, MAX_TELEGRAM_SIZE, TIKTOK_ENABLED, TooBig, deliver, media_keyboard,
+                      remember)
+import song
 import logging
 import os
 import shutil
@@ -17,7 +19,7 @@ from dotenv import load_dotenv
 from enums import Links, ProgressState, VideoStatusMessages
 from utils import (VIDEOS_DIR, format_bytes, format_message, format_time, extract_youtube_id,
                    fetch_youtube_info, fetch_instagram_info, fetch_tiktok_info, download_tiktok,
-                   extract_frame, extract_mp3, get_video_metadata, has_audio)
+                   extract_frame, extract_mp3, get_video_metadata, has_audio, fetch_description, youtube_search)
 
 router = Router()
 load_dotenv()
@@ -347,11 +349,13 @@ async def handle_tiktok_choice(callback: types.CallbackQuery):
             if cached.get("media_type") == "audio":
                 await callback.bot.send_audio(chat_id=chat_id, audio=cached["file_id"], caption=caption,
                                               title=cached.get("title"), performer=cached.get("performer"),
-                                              duration=cached.get("duration", 0))
+                                              duration=cached.get("duration", 0),
+                                              reply_markup=await media_keyboard(url, "audio"))
             else:
                 await callback.bot.send_video(chat_id=chat_id, video=cached["file_id"], caption=caption,
                                               width=cached.get("width", 0), height=cached.get("height", 0),
-                                              duration=cached.get("duration", 0))
+                                              duration=cached.get("duration", 0),
+                                              reply_markup=await media_keyboard(url, "video"))
             return
 
         info = await fetch_tiktok_info(url)
@@ -376,6 +380,7 @@ async def handle_tiktok_choice(callback: types.CallbackQuery):
                 title=info["title"][:60],
                 performer=info.get("author") or "TikTok",
                 duration=duration,
+                reply_markup=await media_keyboard(url, "audio"),
             )
             if sent and sent.audio:
                 await cache_media(key=cache_key, file_id=sent.audio.file_id, media_type="audio",
@@ -391,6 +396,7 @@ async def handle_tiktok_choice(callback: types.CallbackQuery):
                 width=meta["width"], height=meta["height"],
                 duration=duration,
                 supports_streaming=True,
+                reply_markup=await media_keyboard(url, "video"),
             )
             if sent and sent.video:
                 await cache_media(key=cache_key, file_id=sent.video.file_id, media_type="video",
@@ -406,6 +412,105 @@ async def handle_tiktok_choice(callback: types.CallbackQuery):
         except Exception:
             pass
         _rm(video, extra)
+
+
+BUSY_TEXT = "⏳ Hozir qo'shiq qidirish so'rovlari juda ko'p. Bir daqiqadan keyin qayta urinib ko'ring."
+
+
+def _song_markup(result: dict | None, token: str | None) -> types.InlineKeyboardMarkup | None:
+    if not result or not token:
+        return None
+    kb = InlineKeyboardBuilder()
+    kb.row(InlineKeyboardButton(text="🎧 To'liq qo'shiqni yuklash", callback_data=f"m:full:{token}"))
+    return kb.as_markup()
+
+
+async def _answer_song(reply_to: types.Message, lookup) -> None:
+    """Qidiruv xabari -> natija (yoki band/xato) bilan almashtiriladi."""
+    wait = await reply_to.reply("🎵 Qo'shiq qidirilmoqda...")
+    try:
+        result = await lookup()
+    except song.Busy:
+        await wait.edit_text(BUSY_TEXT)
+        return
+    except Exception as e:
+        logging.exception(f"Song lookup failed: {e}")
+        await wait.edit_text("⚠️ Qo'shiqni qidirishda xatolik bo'ldi. Birozdan keyin qayta urinib ko'ring.")
+        return
+    token = await put_url(song.search_query(result)) if result else None
+    await wait.edit_text(song.render(result), reply_markup=_song_markup(result, token),
+                         link_preview_options=types.LinkPreviewOptions(is_disabled=True))
+
+
+@router.callback_query(F.data.startswith("m:"))
+async def handle_media_action(callback: types.CallbackQuery):
+    _, action, token = callback.data.split(":", 2)
+    value = await get_url(token)
+    if not value:
+        await callback.answer("Havola eskirgan, uni qaytadan yuboring.", show_alert=True)
+        return
+    await callback.answer()
+    message = callback.message
+
+    if action == "song":
+        await _answer_song(message, lambda: song.for_url(value))
+        return
+
+    if action == "desc":
+        try:
+            text = (await fetch_tiktok_info(value))["title"] if "tiktok.com" in value.lower() \
+                else await fetch_description(value)
+        except Exception as e:
+            logging.warning(f"Description fetch failed: {e}")
+            await message.reply("⚠️ Tavsifni olib bo'lmadi.")
+            return
+        await message.reply(f"📝 {_esc(text[:3900])}" if text else "📝 Bu postda tavsif yo'q.")
+        return
+
+    if action in ("mp3", "full"):
+        url = value
+        if action == "full":
+            url = await youtube_search(value)
+            if not url:
+                await message.reply("⚠️ Qo'shiq YouTube'da topilmadi.")
+                return
+        msg = await message.answer(format_message(ProgressState.PREPARING))
+        try:
+            await deliver(callback.bot, message.chat.id, callback.from_user.id, url, "audio", msg)
+        except Exception as e:
+            await _fail(message, msg, e)
+        else:
+            await msg.delete()
+
+
+async def _telegram_file(bot, file_id: str) -> tuple[Path, bool]:
+    """Lokal Bot API faylni o'z diskiga yozadi (bot konteyneriga faqat o'qish uchun ulangan); aks holda yuklab olamiz."""
+    f = await bot.get_file(file_id)
+    local = Path(f.file_path)
+    if local.is_absolute() and local.exists():
+        return local, False
+    dest = VIDEOS_DIR / f"song-{f.file_unique_id}{Path(f.file_path).suffix}"
+    await bot.download_file(f.file_path, destination=dest)
+    return dest, True
+
+
+@router.message(F.chat.type == "private", F.video | F.audio | F.voice | F.video_note | F.animation
+                | (F.document.mime_type.startswith("video/")) | (F.document.mime_type.startswith("audio/")))
+async def handle_uploaded_media(message: types.Message):
+    media = message.video or message.audio or message.voice or message.video_note or message.animation or message.document
+
+    async def lookup():
+        hit, result = await song.cached(f"tg:{media.file_unique_id}")
+        if hit:
+            return result
+        src, own = await _telegram_file(message.bot, media.file_id)
+        try:
+            return await song.for_file(media.file_unique_id, src)
+        finally:
+            if own:
+                src.unlink(missing_ok=True)
+
+    await _answer_song(message, lookup)
 
 
 @router.message(Command("cancel"), StateFilter(TrimStates.waiting_range))
@@ -511,6 +616,8 @@ async def start(message: types.Message):
     await message.answer(
         f"Assalomu alaykum, @{message.from_user.username or message.from_user.first_name}!\n\n"
         "Yuklab olmoqchi bo'lgan video havolasini yuboring (YouTube, Instagram, Twitter, Facebook).\n\n"
+        "🎵 Videodagi qo'shiqni topish: yuklangan video ostidagi tugmani bosing yoki videoni, audioni, "
+        "ovozli xabarni shu yerga yuboring.\n\n"
         "🔔 Yangi videolarni o'tkazib yubormang: kanal yoki RSS havolasi bilan /sub\n\n"
         "⚡ Tezkor va qulay yuklab olish xizmati!",
         # web_app buttons are only valid in private chats

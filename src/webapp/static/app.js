@@ -162,8 +162,22 @@ async function pasteFromClipboard() {
 }
 
 /* ---------- result card ---------- */
+function ssLoader() {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", "0 0 48 48");
+  svg.setAttribute("class", "ss-loader");
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of ["M22.86 12.5A7 7 0 1 0 17.5 24A7 7 0 1 1 12.14 35.5", "M36.36 12.5A7 7 0 1 0 31 24A7 7 0 1 1 25.64 35.5"]) {
+    const path = document.createElementNS(SVG, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("pathLength", "1");
+    svg.append(path);
+  }
+  return svg;
+}
+
 const skeleton = () => h("div", { class: "card skeleton", "aria-busy": "true" },
-  h("div", { class: "thumb" }), h("div", { class: "line wide" }), h("div", { class: "line" }));
+  h("div", { class: "thumb" }, ssLoader()), h("div", { class: "line wide" }), h("div", { class: "line" }));
 
 function options(card) {
   if (card.kind === "direct") return [];
