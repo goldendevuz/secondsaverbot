@@ -26,8 +26,9 @@ ERRORS = {
 HELP = (
     "🔔 <b>Obuna</b>: yangi videoni o'tkazib yubormang.\n\n"
     "<code>/sub https://www.youtube.com/@kanal</code>\n"
+    "<code>/sub https://www.instagram.com/profil</code>\n"
     "<code>/sub https://sayt.uz/rss</code>\n\n"
-    "YouTube kanali, pleylist, istalgan RSS/Atom yoki RSS'i bor sayt. Ro'yxat: /subs"
+    "YouTube kanali, pleylist, Instagram profili, istalgan RSS/Atom yoki RSS'i bor sayt. Ro'yxat: /subs"
 )
 
 

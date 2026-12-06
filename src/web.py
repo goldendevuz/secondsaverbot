@@ -16,7 +16,7 @@ from cache import get_history, remove_history
 from delivery import (HEIGHTS, MAX_CLIP_SECONDS, TIKTOK_ENABLED, TooBig, deliver, is_supported,
                       platform_of, send_saved)
 from enums import VideoStatusMessages
-from utils import extract_youtube_id, fetch_youtube_info, title_of
+from utils import extract_youtube_id, fetch_instagram_info, fetch_youtube_info, title_of
 
 STATIC = Path(__file__).resolve().parent / "webapp"
 # initData is a bearer credential; Telegram issues a fresh one on every launch
@@ -134,7 +134,25 @@ async def info(request):
     if failure:
         return failure
     if not vid:
-        return web.json_response({"url": url, "platform": platform_of(url), "kind": "direct"})
+        platform = platform_of(url)
+        if platform == "instagram":
+            user, lookups = request["user"].id, request.app[LOOKUPS]
+            if user in lookups:
+                return error(429, "busy")
+            lookups.add(user)
+            try:
+                data = await asyncio.wait_for(fetch_instagram_info(url), timeout=30)
+                return web.json_response({
+                    "url": url, "platform": "instagram", "kind": "instagram",
+                    "title": data["title"], "channel": data.get("author"),
+                    "duration": data["duration"], "thumb": data.get("thumbnail"),
+                })
+            except Exception:
+                logging.warning("Instagram info fetch failed for %s", url, exc_info=True)
+                return web.json_response({"url": url, "platform": "instagram", "kind": "direct"})
+            finally:
+                lookups.discard(user)
+        return web.json_response({"url": url, "platform": platform, "kind": "direct"})
     user, lookups = request["user"].id, request.app[LOOKUPS]
     if user in lookups:
         return error(429, "busy")
@@ -198,7 +216,9 @@ async def download(request):
     if failure:
         return failure
     choice, clip = body.get("choice"), body.get("clip")
-    if choice not in ((*HEIGHTS, "audio", "cover") if vid else ("video",)):
+    allowed = (*HEIGHTS, "audio", "cover") if vid else (
+        ("video", "audio") if platform_of(url) == "instagram" else ("video",))
+    if choice not in allowed:
         return error(400, "invalid")
     if clip is not None:
         clip = _clip(clip)

@@ -16,8 +16,8 @@ from dotenv import load_dotenv
 
 from enums import Links, ProgressState, VideoStatusMessages
 from utils import (VIDEOS_DIR, format_bytes, format_message, format_time, extract_youtube_id,
-                   fetch_youtube_info, fetch_tiktok_info, download_tiktok, extract_frame,
-                   extract_mp3, get_video_metadata, has_audio)
+                   fetch_youtube_info, fetch_instagram_info, fetch_tiktok_info, download_tiktok,
+                   extract_frame, extract_mp3, get_video_metadata, has_audio)
 
 router = Router()
 load_dotenv()
@@ -131,6 +131,29 @@ def build_tiktok_card(info: dict, token: str, size: int = 0, audio: bool = True)
     return "\n".join(lines), kb.as_markup()
 
 
+def build_instagram_card(info: dict, token: str):
+    """Info card for an Instagram reel/post: real thumbnail, title, Video / MP3 choice."""
+    lines = [f"📸 <b>{_esc((info.get('title') or 'Instagram')[:200])}</b>"]
+    meta = []
+    if info.get("author"):
+        meta.append(f"👤 {_esc(info['author'])}")
+    if info.get("duration"):
+        meta.append(f"⏱ {format_time(info['duration'])}")
+    if meta:
+        lines.append(" · ".join(meta))
+    lines.append("")
+    lines.append("👇 <b>Formatni tanlang</b>")
+
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(text="⚡ Video", callback_data=f"ig:video:{token}"),
+        InlineKeyboardButton(text="🎧 MP3", callback_data=f"ig:audio:{token}"),
+    )
+    if info.get("author_url"):
+        kb.row(InlineKeyboardButton(text="👤 Profilga o'tish", url=info["author_url"]))
+    return "\n".join(lines), kb.as_markup()
+
+
 def _rm(*paths):
     for p in paths:
         if p and os.path.exists(p):
@@ -209,6 +232,28 @@ async def handle_standart_download(message: types.Message):
             _rm(video, cover)
         return
 
+    # Instagram: info card with the real thumbnail Instagram serves, Video / MP3 choice
+    if "instagram.com" in url.lower():
+        wait = await message.answer("🔎 Video ma'lumotlari olinmoqda...")
+        try:
+            info = await fetch_instagram_info(url)
+        except Exception as e:
+            logging.warning(f"Instagram info fetch failed: {e}")
+            info = None
+        await wait.delete()
+        if info:
+            token = await put_url(url)
+            text, markup = build_instagram_card(info, token)
+            try:
+                if info.get("thumbnail"):
+                    await message.answer_photo(info["thumbnail"], caption=text, reply_markup=markup)
+                else:
+                    await message.answer(text, reply_markup=markup)
+            except exceptions.TelegramBadRequest:
+                await message.answer(text, reply_markup=markup)
+            return
+        # info fetch failed: fall back to the old direct best-effort download
+
     # Reels, X, Facebook - direct instant download
     msg = await message.answer(format_message(ProgressState.PREPARING))
     try:
@@ -258,6 +303,24 @@ async def handle_quality_choice(callback: types.CallbackQuery, state: FSMContext
     msg = await message.answer(format_message(ProgressState.PREPARING))
     try:
         await deliver(callback.bot, callback.from_user.id, callback.from_user.id, url, choice, msg)
+    except Exception as e:
+        await _fail(message, msg, e)
+    else:
+        await msg.delete()
+
+
+@router.callback_query(F.data.startswith("ig:"))
+async def handle_instagram_choice(callback: types.CallbackQuery):
+    _, choice, token = callback.data.split(":", 2)
+    url = await get_url(token)
+    if not url:
+        await callback.answer("Havola eskirgan, uni qaytadan yuboring.", show_alert=True)
+        return
+    await callback.answer()
+    message = callback.message
+    msg = await message.answer(format_message(ProgressState.PREPARING))
+    try:
+        await deliver(callback.bot, message.chat.id, callback.from_user.id, url, choice, msg)
     except Exception as e:
         await _fail(message, msg, e)
     else:

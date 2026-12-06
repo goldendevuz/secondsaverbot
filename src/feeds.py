@@ -12,6 +12,7 @@ from datetime import datetime
 from email.utils import parsedate_to_datetime
 
 import aiohttp
+import yt_dlp
 from yarl import URL
 
 from cache import get_redis
@@ -169,8 +170,43 @@ def discover(body: bytes, base: str) -> str | None:
     return None
 
 
+def is_instagram_profile(url: str) -> bool:
+    """A profile address, as opposed to a single reel/post."""
+    return bool(re.match(r"https://(www\.)?instagram\.com/[A-Za-z0-9_.]+/?(\?.*)?$", url.strip()))
+
+
+async def load_instagram(url: str) -> tuple[str, str, list[dict]]:
+    """Recent posts on a public Instagram profile. Instagram has no RSS, so yt-dlp lists them directly."""
+    loop = asyncio.get_running_loop()
+
+    def run():
+        opts = {"quiet": True, "no_warnings": True, "extract_flat": True, "playlist_items": "1-12"}
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            return ydl.extract_info(url, download=False)
+
+    try:
+        info = await loop.run_in_executor(None, run)
+    except Exception as e:
+        logging.info("Instagram profile fetch failed for %s: %s", url, e)
+        raise FeedError("unreachable")
+
+    username = info.get("uploader") or info.get("channel") or url.rstrip("/").rsplit("/", 1)[-1]
+    entries = []
+    for e in info.get("entries") or []:
+        link = e.get("url") or e.get("webpage_url")
+        if not link:
+            continue
+        entries.append({"id": e.get("id") or link, "title": e.get("title") or f"@{username}",
+                        "link": link, "summary": "", "image": e.get("thumbnail") or "", "at": 0})
+    if not entries:
+        raise FeedError("unreachable")  # private account, or nothing visible without login
+    return url, f"@{username}", entries
+
+
 async def load(url: str) -> tuple[str, str, list[dict]]:
     """-> (feed address, title, entries). A web page is swapped for the feed it links to."""
+    if is_instagram_profile(url):
+        return await load_instagram(url)
     body, final = await fetch(url)
     try:
         return (url, *parse(body))
@@ -241,7 +277,8 @@ async def _save(feed_id: str, feed: dict | None) -> None:
 
 def _public_view(feed_id: str, feed: dict) -> dict:
     return {"id": feed_id, "title": feed["title"], "url": feed["url"],
-            "youtube": feed["url"].startswith(YOUTUBE_FEED)}
+            "youtube": feed["url"].startswith(YOUTUBE_FEED),
+            "instagram": is_instagram_profile(feed["url"])}
 
 
 async def subscriptions(user: int) -> list[dict]:

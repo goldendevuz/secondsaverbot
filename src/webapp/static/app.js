@@ -135,7 +135,7 @@ async function lookup(raw) {
     state.card = card;
     const heights = card.qualities?.map((q) => q.height) || [];
     const fits = card.qualities?.filter((q) => !(q.size > MAX_BYTES)).map((q) => q.height) || [];
-    state.choice = card.kind === "direct" ? "video"
+    state.choice = card.kind === "direct" || card.kind === "instagram" ? "video"
       : fits.includes(720) ? "720" : String(fits.at(-1) || heights[0] || 720);
     state.clip = null;
     renderCard();
@@ -167,6 +167,7 @@ const skeleton = () => h("div", { class: "card skeleton", "aria-busy": "true" },
 
 function options(card) {
   if (card.kind === "direct") return [];
+  if (card.kind === "instagram") return [{ value: "video" }, { value: "audio" }];
   const heights = card.qualities.length ? card.qualities : [{ height: 360 }, { height: 720 }];
   return [
     ...heights.map((q) => ({ value: String(q.height), size: q.size })),
@@ -181,10 +182,10 @@ function renderCard() {
   const meta = [card.channel, card.duration && clock(card.duration),
     card.views && t("views", { n: new Intl.NumberFormat(lang, { notation: "compact" }).format(card.views) })];
 
-  const head = card.kind === "youtube"
+  const head = card.kind === "youtube" || card.kind === "instagram"
     ? [
-      h("div", { class: "thumb" }, h("img", { src: card.thumb, alt: "", referrerPolicy: "no-referrer" }),
-        card.duration ? h("span", {}, clock(card.duration)) : null),
+      card.thumb ? h("div", { class: "thumb" }, h("img", { src: card.thumb, alt: "", referrerPolicy: "no-referrer" }),
+        card.duration ? h("span", {}, clock(card.duration)) : null) : null,
       h("h2", {}, card.title),
       h("p", { class: "meta" }, meta.filter(Boolean).join(" · ")),
     ]
@@ -210,7 +211,7 @@ function renderCard() {
   const canTrim = card.duration > 1 && /^\d+$/.test(state.choice);
   const chosen = list.find((o) => o.value === state.choice);
   const bytes = !state.clip && chosen?.size ? size(chosen.size) : "";
-  const parts = [t("download"), card.kind === "youtube" ? choiceLabel(state.choice) : null, bytes];
+  const parts = [t("download"), card.kind === "youtube" || card.kind === "instagram" ? choiceLabel(state.choice) : null, bytes];
   const blocked = Boolean(chosen) && oversized(chosen);
   const button = h("button", { type: "button", class: "btn wide", id: "go", onclick: start, disabled: blocked },
     icon("down"), parts.filter(Boolean).join(" · "));
@@ -465,9 +466,9 @@ function renderSubs(items) {
     let armed = false;
     return h("li", {},
       h("span", { class: "entry" },
-        h("span", { class: "cover small" }, icon(item.youtube ? "video" : "rss")),
+        h("span", { class: "cover small" }, icon(item.youtube ? "video" : item.instagram ? "image" : "rss")),
         h("span", { class: "body" }, h("strong", {}, item.title),
-          h("span", { class: "meta" }, item.youtube ? "YouTube" : shortUrl(item.url)))),
+          h("span", { class: "meta" }, item.youtube ? "YouTube" : item.instagram ? "Instagram" : shortUrl(item.url)))),
       h("button", {
         type: "button", class: "icon-btn", "aria-label": t("unfollow"), title: t("unfollow"),
         onclick: async (e) => {

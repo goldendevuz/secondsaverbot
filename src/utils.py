@@ -142,6 +142,25 @@ async def report(msg, state: ProgressState, progress: float = 0, speed=None, eta
         await msg.edit_text(format_message(state, progress, speed, eta))
 
 
+async def fetch_instagram_info(url: str) -> dict:
+    """Title, author, duration and the real Instagram-served thumbnail, without downloading."""
+    loop = asyncio.get_running_loop()
+
+    def run():
+        opts = {"quiet": True, "no_warnings": True, "noplaylist": True}
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+        return {
+            "title": info.get("title") or (info.get("description") or "Instagram").split("\n")[0][:200],
+            "author": info.get("uploader") or info.get("channel"),
+            "author_url": info.get("uploader_url") or info.get("channel_url"),
+            "duration": int(float(info.get("duration") or 0)),
+            "thumbnail": info.get("thumbnail"),
+        }
+
+    return await loop.run_in_executor(None, run)
+
+
 async def fetch_tiktok_info(url: str) -> dict:
     """Metadata and direct links for a TikTok post via tikwm."""
     async with aiohttp.ClientSession() as session:

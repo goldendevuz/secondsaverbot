@@ -2,7 +2,7 @@
 
 const I18N = {
   uz: {
-    subs: "Obunalar", subsText: "YouTube kanali yoki istalgan RSS. Yangi video chiqsa, chatingizga preview keladi.",
+    subs: "Obunalar", subsText: "YouTube kanali, Instagram profili yoki istalgan RSS. Yangisi chiqsa, chatingizga preview keladi.",
     feedPlaceholder: "Kanal yoki RSS", follow: "Obuna", followChannel: "Kanalga obuna bo'lish",
     followed: "{name}: obuna bo'ldingiz", unfollow: "Obunani bekor qilish",
     unreachable: "Manbaga ulanib bo'lmadi.", notFeed: "Bu sahifada RSS topilmadi.", limit: "Obunalar soni chegaraga yetdi.",
@@ -28,7 +28,7 @@ const I18N = {
     months: ["yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avg", "sen", "okt", "noy", "dek"],
   },
   ru: {
-    subs: "Подписки", subsText: "Канал YouTube или любой RSS. Выйдет новое видео, пришлём превью в чат.",
+    subs: "Подписки", subsText: "Канал YouTube, профиль Instagram или любой RSS. Выйдет новое, пришлём превью в чат.",
     feedPlaceholder: "Канал или RSS", follow: "Подписаться", followChannel: "Подписаться на канал",
     followed: "{name}: подписка оформлена", unfollow: "Отписаться",
     unreachable: "Не удалось подключиться к источнику.", notFeed: "На этой странице нет RSS.", limit: "Достигнут лимит подписок.",
@@ -54,7 +54,7 @@ const I18N = {
     months: ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"],
   },
   en: {
-    subs: "Subscriptions", subsText: "A YouTube channel or any RSS. New videos arrive in your chat with a preview.",
+    subs: "Subscriptions", subsText: "A YouTube channel, an Instagram profile or any RSS. New posts arrive in your chat with a preview.",
     feedPlaceholder: "Channel or RSS", follow: "Follow", followChannel: "Follow this channel",
     followed: "Following {name}", unfollow: "Unfollow",
     unreachable: "Could not reach the source.", notFeed: "No RSS found on this page.", limit: "Subscription limit reached.",
