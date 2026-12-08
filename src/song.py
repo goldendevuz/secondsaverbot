@@ -24,6 +24,7 @@ SURE_SKEW = 1e-3      # bitta bo'lak faqat shu og'ishdan kichik bo'lsa ishonchli
 FOUND_TTL = 30 * 24 * 3600
 MISS_TTL = 6 * 3600
 
+log = logging.getLogger(__name__)
 _sem = asyncio.Semaphore(int(os.getenv("SHAZAM_CONCURRENCY", "3")))
 _shazam: Shazam | None = None
 
@@ -94,15 +95,38 @@ def _duration(src: Path) -> float:
         return 0.0
 
 
+async def _audd(wav: Path) -> dict | None:
+    """Zaxira: AudD (AUDD_API_KEY bo'lsa). Shazam cheklaganda yoki topolmaganda ishlaydi."""
+    import aiohttp
+    form = aiohttp.FormData()
+    form.add_field("api_token", os.environ["AUDD_API_KEY"])
+    form.add_field("file", wav.read_bytes(), filename="a.wav")
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as http:
+        async with http.post("https://api.audd.io/", data=form) as r:
+            res = (await r.json()).get("result")
+    if not res:
+        return None
+    return {"key": f"audd:{res.get('artist')}:{res.get('title')}".lower(), "title": res.get("title") or "",
+            "artist": res.get("artist") or "", "url": res.get("song_link"), "cover": None, "skew": 0.0}
+
+
 async def _recognize(wav: Path) -> dict | None:
+    fallback = bool(os.getenv("AUDD_API_KEY"))
     async with _sem:
         try:
             answer = await asyncio.wait_for(_client().recognize(str(wav)), 25)
-        except RateLimited as e:
-            raise Busy() from e
-        except asyncio.TimeoutError as e:
-            raise Busy() from e
-    return _hit(answer)
+            hit = _hit(answer)
+        except (RateLimited, asyncio.TimeoutError) as e:
+            if not fallback:
+                raise Busy() from e
+            hit = None
+        if hit is None and fallback:
+            try:
+                return await _audd(wav)
+            except Exception:
+                log.exception("audd failed")
+                raise Busy()
+    return hit
 
 
 async def identify(src: Path) -> dict | None:
