@@ -27,18 +27,16 @@ class TooBig(Exception):
 
 
 async def media_keyboard(url: str, media_type: str) -> types.InlineKeyboardMarkup | None:
-    """Yuborilgan video/audio ostidagi tugmalar: qo'shiqni topish, MP3, tavsif."""
-    if media_type not in ("video", "audio"):
+    """Video ostidagi tugmalar: MP3 va qo'shiqni topish. MP3 ostida tugma yo'q (qo'shiq allaqachon o'sha)."""
+    if media_type != "video":
         return None
     token = await put_url(url)
+    mp3 = f"tt:audio:{token}" if platform_of(url) == "tiktok" else f"m:mp3:{token}"
     kb = InlineKeyboardBuilder()
-    if media_type == "video":  # MP3 yuborilgan bo'lsa, qo'shiq allaqachon o'sha
-        kb.row(types.InlineKeyboardButton(text="🎵 Qo'shiqni topish", callback_data=f"m:song:{token}"))
-    row = [types.InlineKeyboardButton(text="📝 Tavsif", callback_data=f"m:desc:{token}")]
-    if media_type == "video":
-        mp3 = f"tt:audio:{token}" if platform_of(url) == "tiktok" else f"m:mp3:{token}"
-        row.insert(0, types.InlineKeyboardButton(text="🎧 MP3", callback_data=mp3))
-    kb.row(*row)
+    kb.row(
+        types.InlineKeyboardButton(text="🎧 MP3", callback_data=mp3),
+        types.InlineKeyboardButton(text="🎵 Qo'shiqni topish", callback_data=f"m:song:{token}"),
+    )
     return kb.as_markup()
 
 
