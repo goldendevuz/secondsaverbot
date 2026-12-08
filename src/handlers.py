@@ -55,8 +55,14 @@ def _size(n: int) -> str:
     return format_bytes(n).replace(".0 ", " ")
 
 
-def build_youtube_card(info: dict, vid: str):
-    """Info card: title, channel, duration, real size per quality + action buttons."""
+_INFO: dict[str, dict] = {}  # kartochka ma'lumoti: "Boshqa" tugmasi qayta so'rov yubormasin
+
+
+def build_youtube_card(info: dict, vid: str, compact: bool = False):
+    """Info card: title, channel, duration, real size per quality + action buttons.
+
+    compact — sodda ko'rinish: 2 ta sifat, MP3, qo'shiq; qolgani "Boshqa" tugmasi ostida.
+    """
     lines = [f"🎬 <b>{_esc(info['title'])}</b>"]
     meta = []
     if info.get("channel"):
@@ -70,18 +76,33 @@ def build_youtube_card(info: dict, vid: str):
     lines.append("")
 
     sizes = info["sizes"]
-    for height, size in sizes.items():
+    for height, size in ({} if compact else sizes).items():
         over = " — 2 GB dan katta" if size > MAX_TELEGRAM_SIZE else ""
         lines.append(f"▫️ <code>{height}p</code> — {_size(size)}{over}")
-    if info.get("audio_size"):
+    if info.get("audio_size") and not compact:
         lines.append(f"▫️ <code>MP3</code> — {_size(info['audio_size'])}")
     lines.append("")
-    lines.append("👇 <b>Sifatni tanlang</b>")
+    lines.append("👇 <b>Nima qilay?</b>" if compact else "👇 <b>Sifatni tanlang</b>")
 
     icons = {144: "🪶", 240: "🪶", 360: "⚡", 480: "📱", 720: "🔥", 1080: "💎", 1440: "👑", 2160: "👑"}
     # no button for what Telegram cannot take: it would download everything, then fail
     heights = [h for h in sizes if sizes[h] <= MAX_TELEGRAM_SIZE] if sizes else [360, 720]
     kb = InlineKeyboardBuilder()
+    if compact:
+        pick = [h for h in (360, 720) if h in heights] or heights[-2:]
+        kb.row(*[
+            InlineKeyboardButton(
+                text=f"{icons.get(h, '🎞')} {h}p · {_size(sizes[h])}" if h in sizes else f"{icons.get(h, '🎞')} {h}p",
+                callback_data=f"dl:{h}:{vid}",
+            )
+            for h in pick
+        ])
+        kb.row(
+            InlineKeyboardButton(text="🎧 MP3", callback_data=f"dl:audio:{vid}"),
+            InlineKeyboardButton(text="🎵 Qo'shiqni topish", callback_data=f"dl:song:{vid}"),
+        )
+        kb.row(InlineKeyboardButton(text="⋯ Boshqa", callback_data=f"dl:more:{vid}"))
+        return "\n".join(lines), kb.as_markup()
     buttons = [
         InlineKeyboardButton(
             text=f"{icons.get(h, '🎞')} {h}p · {_size(sizes[h])}" if h in sizes else f"{icons.get(h, '🎞')} {h}p",
@@ -188,7 +209,10 @@ async def handle_standart_download(message: types.Message):
             await message.reply(VideoStatusMessages.VideoError.value)
             return
         await wait.delete()
-        text, markup = build_youtube_card(info, vid)
+        if len(_INFO) > 200:
+            _INFO.clear()
+        _INFO[vid] = info
+        text, markup = build_youtube_card(info, vid, compact=True)
         try:
             if info.get("thumbnail"):
                 await message.answer_photo(info["thumbnail"], caption=text, reply_markup=markup)
@@ -285,6 +309,21 @@ async def handle_quality_choice(callback: types.CallbackQuery, state: FSMContext
     url = f"https://www.youtube.com/watch?v={vid}"
     message = callback.message
     await callback.answer()
+
+    if choice == "more":
+        info = _INFO.get(vid)
+        if not info:
+            await message.answer("Ma'lumot eskirgan, havolani qaytadan yuboring.")
+            return
+        text, markup = build_youtube_card(info, vid)
+        try:
+            if message.photo:
+                await message.edit_caption(caption=text, reply_markup=markup)
+            else:
+                await message.edit_text(text, reply_markup=markup)
+        except Exception:
+            logging.exception("card expand failed")
+        return
 
     if choice == "song":
         await _answer_song(message, lambda: song.for_url(url))
