@@ -125,7 +125,7 @@ def build_youtube_card(info: dict, vid: str, compact: bool = False):
     return "\n".join(lines), kb.as_markup()
 
 
-def build_tiktok_card(info: dict, token: str, size: int = 0, audio: bool = True):
+def build_tiktok_card(info: dict, token: str, size: int = 0, audio: bool = True, compact: bool = False):
     lines = [f"🎵 <b>{_esc(info['title'][:200])}</b>"]
     meta = []
     if info.get("author"):
@@ -138,13 +138,23 @@ def build_tiktok_card(info: dict, token: str, size: int = 0, audio: bool = True)
         lines.append(" · ".join(meta))
     lines.append("")
     size = size or info.get("size") or 0
-    lines.append(f"▫️ <code>Video</code> — {_size(size)}" if size else "▫️ <code>Video</code>")
-    if audio:
-        lines.append("▫️ <code>MP3</code> — videodagi ovoz")
-    lines.append("")
-    lines.append("👇 <b>Formatni tanlang</b>")
+    if not compact:
+        lines.append(f"▫️ <code>Video</code> — {_size(size)}" if size else "▫️ <code>Video</code>")
+        if audio:
+            lines.append("▫️ <code>MP3</code> — videodagi ovoz")
+        lines.append("")
+    lines.append("👇 <b>Nima qilay?</b>" if compact else "👇 <b>Formatni tanlang</b>")
 
     kb = InlineKeyboardBuilder()
+    if compact:
+        label = f"⚡ Video · {_size(size)}" if size else "⚡ Video"
+        first = [InlineKeyboardButton(text=label, callback_data=f"tt:sd:{token}")]
+        if audio:
+            first.append(InlineKeyboardButton(text="🎧 MP3", callback_data=f"tt:audio:{token}"))
+        kb.row(*first)
+        kb.row(InlineKeyboardButton(text="🎵 Qo'shiqni topish", callback_data=f"m:song:{token}"))
+        kb.row(InlineKeyboardButton(text="⋯ Boshqa", callback_data=f"tt:more:{token}"))
+        return "\n".join(lines), kb.as_markup()
     kb.row(InlineKeyboardButton(text="⚡ Video", callback_data=f"tt:sd:{token}"))
     row = [InlineKeyboardButton(text="🖼 Muqova", callback_data=f"tt:cover:{token}")]
     if audio:
@@ -173,6 +183,7 @@ def build_instagram_card(info: dict, token: str):
         InlineKeyboardButton(text="⚡ Video", callback_data=f"ig:video:{token}"),
         InlineKeyboardButton(text="🎧 MP3", callback_data=f"ig:audio:{token}"),
     )
+    kb.row(InlineKeyboardButton(text="🎵 Qo'shiqni topish", callback_data=f"m:song:{token}"))
     if info.get("author_url"):
         kb.row(InlineKeyboardButton(text="👤 Profilga o'tish", url=info["author_url"]))
     return "\n".join(lines), kb.as_markup()
@@ -249,7 +260,8 @@ async def handle_standart_download(message: types.Message):
             return
         await wait.delete()
         token = await put_url(url)
-        text, markup = build_tiktok_card(info, token, size, audio)
+        _INFO[token] = {"info": info, "size": size, "audio": audio}
+        text, markup = build_tiktok_card(info, token, size, audio, compact=True)
         try:
             if cover:
                 await message.answer_photo(types.FSInputFile(cover), caption=text, reply_markup=markup)
@@ -381,6 +393,20 @@ async def handle_tiktok_choice(callback: types.CallbackQuery):
         await callback.answer("Havola eskirgan, uni qaytadan yuboring.", show_alert=True)
         return
     await callback.answer()
+    if choice == "more":
+        card = _INFO.get(token)
+        if not card:
+            await callback.message.answer("Ma'lumot eskirgan, havolani qaytadan yuboring.")
+            return
+        text, markup = build_tiktok_card(card["info"], token, card["size"], card["audio"])
+        try:
+            if callback.message.photo:
+                await callback.message.edit_caption(caption=text, reply_markup=markup)
+            else:
+                await callback.message.edit_text(text, reply_markup=markup)
+        except Exception:
+            logging.exception("tiktok card expand failed")
+        return
     chat_id = callback.message.chat.id
     caption = VideoStatusMessages.Caption.value.format(url=url)
     cache_key = f"{url}#tt:{choice}"
