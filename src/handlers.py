@@ -69,8 +69,6 @@ def build_youtube_card(info: dict, vid: str, compact: bool = False):
         meta.append(f"👤 {_esc(info['channel'])}")
     if info.get("duration"):
         meta.append(f"⏱ {format_time(info['duration'])}")
-    if info.get("views"):
-        meta.append("👁 " + f"{info['views']:,}".replace(",", " "))
     if meta:
         lines.append(" · ".join(meta))
     lines.append("")
@@ -81,7 +79,8 @@ def build_youtube_card(info: dict, vid: str, compact: bool = False):
         lines.append(f"▫️ <code>{height}p</code> — {_size(size)}{over}")
     if info.get("audio_size") and not compact:
         lines.append(f"▫️ <code>MP3</code> — {_size(info['audio_size'])}")
-    lines.append("")
+    if not compact:
+        lines.append("")
     lines.append("👇 <b>Nima qilay?</b>" if compact else "👇 <b>Sifatni tanlang</b>")
 
     icons = {144: "🪶", 240: "🪶", 360: "⚡", 480: "📱", 720: "🔥", 1080: "💎", 1440: "👑", 2160: "👑"}
@@ -132,8 +131,6 @@ def build_tiktok_card(info: dict, token: str, size: int = 0, audio: bool = True,
         meta.append(f"👤 {_esc(info['author'])}")
     if info.get("duration"):
         meta.append(f"⏱ {format_time(info['duration'])}")
-    if info.get("views"):
-        meta.append("👁 " + f"{info['views']:,}".replace(",", " "))
     if meta:
         lines.append(" · ".join(meta))
     lines.append("")
