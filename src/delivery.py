@@ -32,7 +32,8 @@ async def media_keyboard(url: str, media_type: str) -> types.InlineKeyboardMarku
         return None
     token = await put_url(url)
     kb = InlineKeyboardBuilder()
-    kb.row(types.InlineKeyboardButton(text="🎵 Qo'shiqni topish", callback_data=f"m:song:{token}"))
+    if media_type == "video":  # MP3 yuborilgan bo'lsa, qo'shiq allaqachon o'sha
+        kb.row(types.InlineKeyboardButton(text="🎵 Qo'shiqni topish", callback_data=f"m:song:{token}"))
     row = [types.InlineKeyboardButton(text="📝 Tavsif", callback_data=f"m:desc:{token}")]
     if media_type == "video":
         mp3 = f"tt:audio:{token}" if platform_of(url) == "tiktok" else f"m:mp3:{token}"
