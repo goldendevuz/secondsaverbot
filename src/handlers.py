@@ -95,6 +95,7 @@ def build_youtube_card(info: dict, vid: str):
         InlineKeyboardButton(text="🎧 MP3", callback_data=f"dl:audio:{vid}"),
         InlineKeyboardButton(text="🖼 Muqova", callback_data=f"dl:cover:{vid}"),
     )
+    kb.row(InlineKeyboardButton(text="🎵 Qo'shiqni topish", callback_data=f"dl:song:{vid}"))
     kb.row(InlineKeyboardButton(text="✂️ Kesib olish", callback_data=f"dl:trim:{vid}"))
     if info.get("channel_id"):
         kb.row(InlineKeyboardButton(text="🔔 Kanalga obuna", callback_data=f"sub:{info['channel_id']}"))
@@ -284,6 +285,10 @@ async def handle_quality_choice(callback: types.CallbackQuery, state: FSMContext
     url = f"https://www.youtube.com/watch?v={vid}"
     message = callback.message
     await callback.answer()
+
+    if choice == "song":
+        await _answer_song(message, lambda: song.for_url(url))
+        return
 
     if choice == "trim":
         await state.set_state(TrimStates.waiting_range)
