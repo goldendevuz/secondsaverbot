@@ -1,9 +1,9 @@
 [project]
-name = "youtube-dl-bot"
+name = "second-saver"
 version = "0.1.0"
-description = ""
+description = "Second Saver: a Telegram bot and Mini App for downloading video and audio from YouTube, Instagram, X and Facebook."
 authors = [
-    {name = "anekobtw",email = "elmars0608@gmail.com"}
+    {name = "goldendevuz", email = "deploy@solider.uz"}
 ]
 license = {text = "MIT"}
 readme = "README.md"

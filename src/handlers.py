@@ -675,18 +675,16 @@ def miniapp_keyboard() -> types.InlineKeyboardMarkup | None:
 async def open_app(message: types.Message):
     markup = miniapp_keyboard()
     if markup:
-        await message.answer("Havolani qo'ying, sifatni tanlang, tarixdan qayta oling:", reply_markup=markup)
+        await message.answer("Havolani qo'ying, sifatni tanlang, tarixdan qayta oling.", reply_markup=markup)
 
 
 @router.message(CommandStart())
 async def start(message: types.Message):
     await message.answer(
-        f"Assalomu alaykum, @{message.from_user.username or message.from_user.first_name}!\n\n"
-        "Yuklab olmoqchi bo'lgan video havolasini yuboring (YouTube, Instagram, Twitter, Facebook).\n\n"
-        "🎵 Videodagi qo'shiqni topish: yuklangan video ostidagi tugmani bosing yoki videoni, audioni, "
+        "Havolani tashlang, qolgani Second Saver'dan: YouTube, Instagram, X yoki Facebook.\n\n"
+        "Qo'shiqni topish uchun yuklangan video ostidagi tugmani bosing, yoki video, audio, "
         "ovozli xabarni shu yerga yuboring.\n\n"
-        "🔔 Yangi videolarni o'tkazib yubormang: kanal yoki RSS havolasi bilan /sub\n\n"
-        "⚡ Tezkor va qulay yuklab olish xizmati!",
+        "Yangi videolarni o'tkazib yubormaslik uchun /sub bilan kanal yoki RSS'ga obuna bo'ling.",
         # web_app buttons are only valid in private chats
         reply_markup=miniapp_keyboard() if message.chat.type == "private" else None,
     )
