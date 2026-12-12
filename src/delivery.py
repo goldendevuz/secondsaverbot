@@ -1,4 +1,5 @@
 """One path from a link to a file in the user's chat, shared by the chat handlers and the Mini App."""
+import asyncio
 import hashlib
 import os
 import time
@@ -24,6 +25,13 @@ TIKTOK_ENABLED = os.getenv("TIKTOK_ENABLED", "false").lower() in ("1", "true", "
 
 class TooBig(Exception):
     pass
+
+
+# The chat handler had no concurrency cap at all before this; a traffic spike could spawn
+# unbounded parallel yt-dlp/ffmpeg processes and slow down the whole host. This gates the
+# actual download step for both the chat flow and the Mini App (which has its own, earlier
+# queue in web.py on top of this one).
+_DOWNLOAD_SLOTS = asyncio.Semaphore(int(os.getenv("DOWNLOAD_CONCURRENCY", "6")))
 
 
 async def media_keyboard(url: str, media_type: str) -> types.InlineKeyboardMarkup | None:
@@ -117,10 +125,11 @@ async def deliver(bot: Bot, chat_id: int, user_id: int, url: str, choice: str, s
                        size=cached.get("filesize"), thumb=cached.get("thumb"))
         return
 
-    if choice == "audio":
-        info = await download_audio(status, url)
-    else:
-        info = await download_video(status, url, quality="720" if choice == "video" else choice, clip=clip)
+    async with _DOWNLOAD_SLOTS:
+        if choice == "audio":
+            info = await download_audio(status, url)
+        else:
+            info = await download_video(status, url, quality="720" if choice == "video" else choice, clip=clip)
     try:
         size = Path(info["filename"]).stat().st_size
         if size > MAX_TELEGRAM_SIZE:

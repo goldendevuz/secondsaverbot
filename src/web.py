@@ -1,6 +1,7 @@
 """Mini App: static files plus a small JSON API, served from the bot process."""
 import asyncio
 import logging
+import os
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
@@ -22,7 +23,9 @@ STATIC = Path(__file__).resolve().parent / "webapp"
 # initData is a bearer credential; Telegram issues a fresh one on every launch
 INIT_DATA_TTL = timedelta(hours=24)
 USER_JOBS = 2
-TOTAL_JOBS = 3
+# Keep in step with delivery.DOWNLOAD_CONCURRENCY (env DOWNLOAD_CONCURRENCY) — this just
+# queues Mini App jobs earlier/with nicer UI; the real cap lives in delivery.deliver().
+TOTAL_JOBS = int(os.getenv("DOWNLOAD_CONCURRENCY", "6"))
 JOB_TTL = 15 * 60
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
